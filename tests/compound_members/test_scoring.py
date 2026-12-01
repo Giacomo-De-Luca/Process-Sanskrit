@@ -40,6 +40,12 @@ class MatchRuleTests(unittest.TestCase):
     def test_a_part_without_lemmas_or_members_matches_nothing(self):
         self.assertFalse(self.rule.matches([AnalysedPart("xyz", (), None)], {"xyz"}))
 
+    def test_fixed_members_are_read_in_every_variant(self):
+        """An adverb in `-tas` has its base and `tas` whatever the variant (`suffix_members`)."""
+        query = [AnalysedPart("yogataḥ", ("yogatas",), None, ("yoga", "tas"))]
+        self.assertEqual(self.rule.terms(query), {"yogatas", "yoga", "tas"})
+        self.assertTrue(self.rule.matches(query, {"yoga", "tas"}))
+
 
 class MemberScorerTests(unittest.TestCase):
     """Judging members against the segments DCS gives a headword, by both yardsticks."""
@@ -147,6 +153,14 @@ class RunningTextImpactTests(unittest.TestCase):
         self.assertEqual(result["tokens"], 7)
         self.assertEqual(result["parts_with_members"], {"unverified": 2})
         self.assertEqual(result["changed_vs_baseline"], {"no_members->unverified": 2})
+
+    def test_fixed_members_are_judged_and_never_changed(self):
+        analyses = FakeAnalyses({"yogataḥ": (AnalysedPart("yogataḥ", ("yogatas",), None, ("yoga", "tas")),)})
+        scorer = MemberScorer(SandhiJoiner.shared(), lambda form: set())
+        impact = RunningTextImpact(analyses, scorer, {"yogatas": evidence_of(whole=3)})
+        result = impact.score(lambda lemma: ["x"], lambda lemma: [], {"yogataḥ": 4})
+        self.assertEqual(result["parts_with_members"], {"unverified": 4})
+        self.assertEqual(result["changed_vs_baseline"], {})
 
 
 if __name__ == "__main__":

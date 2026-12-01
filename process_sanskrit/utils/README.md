@@ -13,13 +13,37 @@ runs the pipeline; these modules hold data, connections and small reusable rules
   mapping read from the `word_list` index.
 - `wordListBuilder.py`: rebuilds that derived index from the dictionary tables.
 - `lexicalResources.py`: sandhi tables and `read_final_sandhi` (a word's last
-  letter read as the sound it stands for, `-āv` as `-au`), `pausa_readings`
+  letter read as the sound it stands for, `-āv` as `-au`), `read_initial_sandhi` (an
+  initial `ch` read as the `ś` it stands for after `t`/`d`), `pausa_readings`
   (the pausa spellings a compound-initial form stands for: `mano` → `manaḥ`),
-  prefix lists (`SANSKRIT_PREFIXES`, `PREFIX_LOOKUP_SPELLINGS`),
+  prefix lists (`SANSKRIT_PREFIXES`, `PREFIX_LOOKUP_SPELLINGS`,
+  `REJOINABLE_PREFIXES`, the prefixes the output re-joins with the stems it
+  steps over, read by `cleanResults`, `root_any_word` and lemma mode),
   `MEMBER_PARTICLES` / `MEMBER_SUFFIXES` (pieces of a hyphenated analysis that
   are no compound member), `SUPPLETIVE_ROOTS` (the root a reader looks up for
-  a verb the table files elsewhere: `paś` → `dṛś`), `samMap`, filtered words.
-- `atomicFiles.py`: stage-and-rename file publication for the lexicon updater.
+  a verb the table files elsewhere: `paś` → `dṛś`), `FUSED_PARTICLES` (two
+  particles written as one word, for lemma mode: `ceti` → `ca`, `iti`),
+  `velar_anusvara_spelling` (the cascade's one anusvāra retry), `samMap`,
+  filtered words.
+- `atomicFiles.py`: stage-and-rename file publication for the lexicon updater
+  and the Heritage importer.
+- `heritageSource.py`: the importer's XML reader. `HeritageSource` streams
+  Huet's morphology XML one line at a time, checks its SHA-256 once and pins
+  its element inventory, and reads SLP1 as IAST (`iast`); `HeritageReading` is
+  one reading with its paradigm and cell. `import process_sanskrit` does not
+  load it.
+- `heritageTables.py`: what the importer and the runtime share.
+  `HeritageSpelling` (the pausa spelling, `before_pausa`, the `-s`/`-r` a
+  final visarga stands for, the class nasal and the lookup keys),
+  `HeritageSchema` (the DDL, the importer version, the state of an installed
+  database and its wording, `describe`) and `HeritageParadigm` (a stored
+  reading as an entry, and what is never returned).
+- `heritageBuilder.py`: `HeritageMorphologyBuilder` builds the `heritage_*`
+  tables into a staged copy of the lexicon (`build`, `is_current`,
+  `misplaced_forms`), with `LemmaReconciler` (names), `ParticipleLinker` (the
+  root of a participle), `HitReadings` (the two hit classes) and
+  `OrderedConcat` (an ordered `group_concat` for SQLite before 3.44); run through
+  `tools/build_heritage_morphology.py` (`documentation/heritage-morphology.md`).
 
 ## Text
 
@@ -31,10 +55,13 @@ runs the pipeline; these modules hold data, connections and small reusable rules
 
 ## Analysis support
 
-- `paradigm.py`: reading a stored inflection table (`tags_for`), telling a
+- `paradigm.py`: the cell index of a table read across and its inverse
+  (`cell_index`, `cell_tag`), reading a stored inflection table (`tags_for`), telling a
   verbal table from a nominal one (`is_verbal_paradigm`, and
-  `is_verbal_entry` for a whole morphology entry), and the one-letter
-  verb-root test (`is_one_letter_root`).
+  `is_verbal_entry` for a whole morphology entry, `is_finite_verb` for a
+  verbal table only), the tenses with the augment (`is_augmented_verb`:
+  imperfect, aorist, conditional), and the one-letter verb-root test
+  (`is_one_letter_root`).
 - `componentMarks.py`: `ComponentMarks` reads a dictionary `components` string —
   every marked piece for `mode="parts"`, Monier-Williams' compound members, and
   (`votes`, `prevailing_members`) the members of the reading most of a
@@ -65,11 +92,14 @@ runs the pipeline; these modules hold data, connections and small reusable rules
   under a lock and dropped with the engine (weak keys: every in-memory database
   has the URL `sqlite://`). `CompoundVerbIndex` and `CompoundForms` keep a table
   in one (`table`), `PieceLemmas` and `LemmaLexicon` a dict filled word by word
-  (`memo`). `EngineCache.clear_all()` empties every instance; it is called by
-  `_reset_reference_state` in `dictionary_references.py`.
+  (`memo`); `HeritageLookup` its Heritage state (`table`). `EngineCache.clear_all()`
+  empties every instance; it is called by `_reset_reference_state` in
+  `dictionary_references.py`.
 - `analysisTrace.py`: `PrefixTrace` and `ScanTrace`, optional records of how an
   analysis was reached (which prefix was stripped, which pieces the scanner
-  matched and how many characters it skipped). A trace only observes.
+  matched and how many characters it skipped), and `HeritageTrace`, which
+  records what the Heritage tables answered, for measurement. A trace only
+  observes.
 - `analysisCache.py`: the persistent split and morphology cache, and the
   algorithm versions that key it.
 

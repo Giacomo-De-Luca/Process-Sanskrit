@@ -113,8 +113,9 @@ descriptions. Every model code in the installed morphology tables has a mapping.
 Upstream's fifth table, `lgmodel` (descriptions and Kale references), is absent
 from this installed database; adopting it would be an optional new feature.
 
-`setup/updateDB.py` downloads our own release asset, pinned to `v1.0.2`, when
-the database is missing. For an existing database it repairs the derived
+`setup/updateDB.py` downloads our own release asset, pinned to `RELEASE_TAG`
+(`v1.0.2` when this was written, `v1.0.3` since 2026-12-01), when the database
+is missing. For an existing database it repairs the derived
 dictionary index; it does not rebuild csl-inflect tables or replace them from
 upstream. Updating the reference checkout, rerunning `update-ps-database`, or
 changing the release tag alone does not refresh an existing installation's

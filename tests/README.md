@@ -19,6 +19,8 @@ uv run python -m unittest tests.test_shared_verb_forms
 uv run python -m unittest tests.test_double_j
 uv run python -m unittest tests.test_preverb_sandhi tests.test_compound_verbs tests.test_engine_cache
 uv run python -m unittest tests.test_final_av
+uv run python -m unittest tests.test_initial_ch
+uv run python -m unittest tests.test_package_warnings
 uv run python -m unittest tests.test_long_input
 uv run python -m unittest tests.test_parts_components
 uv run python -m unittest tests.test_null_dictionary_components
@@ -28,9 +30,24 @@ uv run python -m unittest tests.test_verb_persons
 uv run python -m unittest tests.test_input_scheme
 uv run python -m unittest tests.test_update_database tests.test_database_path_configuration
 uv run python -m unittest tests.test_huet_assessment
+uv run python -m unittest tests.test_heritage_source tests.test_heritage_builder
+PROCESS_SANSKRIT_DB_PATH=build/heritage/SQliteDB.sqlite \
+  uv run python -m unittest tests.test_heritage_lookup tests.test_heritage_lemma_mode
 uv run python -m unittest tests.test_compound_members
+PROCESS_SANSKRIT_DB_PATH=build/heritage/SQliteDB.sqlite \
+  uv run python -m unittest tests.test_lemma_repairs
 uv run python -m unittest discover -s tests/compound_members -t .
 ```
+
+`test_lemma_repairs.py` pins the repairs of `documentation/lemma-repairs-handoff.md`,
+one class per repair (the retry guard and the hit class of R0, fused particles,
+the feminine/neuter dual left as it was, derived members, hyphen segments with
+the keys and headword a dropped verb takes along, verb forms behind a headword,
+the final `-ḥ` of an indeclinable, the augment and the owner's narrower rule
+for a noun Huet reads, the masculine `-an` forms, and `HuetRootNameTests`: the
+24 renamed Huet roots), reading its word lists from `benchmarks/lemma-search-cases.json`
+and scoring them with the snapshot tool's `CaseFile`. Its tests that need the
+Heritage tables are `NEEDS_TABLES` and skip on the packaged database.
 
 `test_compound_members.py` pins lemma mode's compound members (`utils/compoundMembers.py`,
 rule 9 of `documentation/lemma-mode.md`): the readings of a junction
@@ -59,9 +76,23 @@ PROCESS_SANSKRIT_FULL_NATIVE_PARITY=1 \
 
 - `test_*.py` contains automated regression suites. In particular,
   `VerbPersonTests` checks all nine person/number cells without the lexicon,
-  while `PublicVerbPersonTests` checks the installed lexicon through `process()`
+  `CellIndexTests` the one cell-index helper (`cell_index`, `cell_tag`), while
+  `PublicVerbPersonTests` checks the installed lexicon through `process()`
   across present, imperfect, future, and Devanagari input; the cache suite also
   checks eviction of v6 results containing reversed person tags;
+  `test_heritage_source.py` pins `HeritageSource` on a small XML (inventory,
+  `fut2`, an empty `uf`, duplicate lines, the `_` policy, the checksum) and
+  `test_heritage_builder.py` the builder on a toy lexicon
+  (`tests/heritage_fixtures.py`: tables, metadata, cells, the `X-tā` rows, the
+  participle links, a `root` override, both hit classes, the ordered
+  aggregate that replaces `group_concat ... ORDER BY`, a failed build);
+  `test_heritage_lookup.py`
+  and `test_heritage_lemma_mode.py` need a database with Heritage tables and
+  skip, saying so, without one (when a miss reads Huet, the entry shapes, the
+  withheld readings, the memo, the query plan, the case-file floors, the
+  participle roots, the guards). A pinned test the tables change is kept as a
+  `WITHOUT_TABLES` test beside a `NEEDS_TABLES` one, so both databases pass;
+  see `documentation/heritage-morphology.md`;
   `HuetAssessmentTests` checks the read-only inventory assessment, normalization,
   deduplication, and canonical lemma matching;
   `SplitterTests` pins public candidates, scoring, resource failures, and
@@ -121,6 +152,12 @@ PROCESS_SANSKRIT_FULL_NATIVE_PARITY=1 \
   `WildcardsStayOutOfRunningTextTests` pin that no mode truncates its input and
   that the word-by-word fallback does not turn stray pattern characters into
   dictionary patterns — see `documentation/long-input.md`;
+  `test_initial_ch.py` pins that an initial `ch` the tables and dictionaries do
+  not know is read as `ś` (`chāstram` → `śāstra`) while an attested `ch` word
+  keeps its reading (`chur`, `chava`) — see `documentation/initial-ch.md`;
+  `test_package_warnings.py` pins that importing the package installs no
+  warning filter and that the pipeline's split raises no warning while
+  `Parser.split` still does — see `documentation/warnings.md`;
   `RestoreByTokenTests` and `ClosingQuoteTests` (in `test_avagraha.py`) pin
   avagraha restoration over a text already cut into tokens, and that a closing
   quotation mark is never an avagraha — see

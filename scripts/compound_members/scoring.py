@@ -30,13 +30,15 @@ from .lexicon import Spelling
 class MatchRule:
     """A line is indexed as every lemma and every member of each of its parts.
     A query is analysed the same way, and each of its parts is required: one of
-    its lemmas, or all of its members."""
+    its lemmas, or all of its members.  A part's members are the variant's for
+    its `member_lemma`, else the fixed members lemma mode gives it in every
+    variant (an adverb in `-tas`, a rebuilt derivative)."""
 
     def __init__(self, members_of: Callable[[str], Sequence[str]]):
         self.members_of = members_of
 
     def _members(self, part: AnalysedPart) -> Sequence[str]:
-        return self.members_of(part.member_lemma) if part.member_lemma else ()
+        return self.members_of(part.member_lemma) if part.member_lemma else part.fixed_members
 
     def terms(self, parts: Iterable[AnalysedPart]) -> FrozenSet[str]:
         terms: Set[str] = set()
@@ -308,6 +310,8 @@ class RunningTextImpact:
     analyses running text token by token.  Counts parts (weighted by how
     often their token occurs) that get members, by the judgment of those
     members, and separately the parts whose members differ from the baseline's.
+    Fixed members (`AnalysedPart.fixed_members`) are judged as the members of
+    the part's lemma, and never differ from the baseline's.
     """
 
     def __init__(self, analyses: LibraryAnalyses, scorer: MemberScorer, evidence):
@@ -323,13 +327,17 @@ class RunningTextImpact:
         for surface, count in tokens.items():
             total += count
             for part in self.analyses.parts(surface):
-                if part.member_lemma is None:
+                if part.member_lemma is not None:
+                    lemma = part.member_lemma
+                    members, before = list(members_of(lemma)), list(baseline(lemma))
+                elif part.fixed_members and part.lemmas:
+                    lemma = part.lemmas[0]
+                    members = before = list(part.fixed_members)
+                else:
                     continue
-                members = list(members_of(part.member_lemma))
-                found = self.evidence.get(part.member_lemma)
+                found = self.evidence.get(lemma)
                 if members:
                     judged[self.scorer.judge(members, found)] += count
-                before = list(baseline(part.member_lemma))
                 if members != before:
                     changed[f"{self.scorer.judge(before, found)}->{self.scorer.judge(members, found)}"] += count
         return {"tokens": total, "parts_with_members": dict(judged), "changed_vs_baseline": dict(changed)}

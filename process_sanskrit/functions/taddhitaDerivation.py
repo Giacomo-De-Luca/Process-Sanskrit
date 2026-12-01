@@ -46,11 +46,11 @@ Two collisions survive that ordering and are handled explicitly.
 """
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 from process_sanskrit.functions.SQLiteFind import SQLite_paradigm, SQLite_stem_exists
+from process_sanskrit.functions.exemplarDerivation import DerivedForm, EndingSet, ExemplarDeriver
 from process_sanskrit.utils.dictionary_references import DICTIONARY_REFERENCES
-from process_sanskrit.utils.loadResources import type_map
 from process_sanskrit.utils.paradigm import NOMINAL_CASES, tags_for
 
 
@@ -114,71 +114,44 @@ SUFFIXES: Tuple[TaddhitaSuffix, ...] = (
 )
 
 
-@dataclass(frozen=True)
-class EndingSet:
-    """The two ending lists read off one exemplar row.
+class TaddhitaDeriver(ExemplarDeriver):
+    """Reconstructs -tā / -tva derivatives that the lexicon does not list.
 
-    `endings` is the full paradigm in stored order, used to *generate* a table.
-    `licensing` is the subset allowed to *identify* a derivative -- deduplicated,
-    longest first, and with NON_LICENSING_ENDINGS removed.  They are kept together
-    because they must never disagree about which lexicon they came from.
+    The exemplar endings are read and cached per lexicon by `ExemplarDeriver`
+    (`functions/exemplarDerivation.py`), keyed by suffix.
     """
 
-    endings: List[str]
-    licensing: Tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class DerivedForm:
-    """A derivative reconstructed from its base."""
-
-    lemma: str
-    base: str
-    suffix: str
-    model: str
-    tags: Optional[List[Tuple[str, str]]]
-    forms: List[str]
-    surface: str
-
-    def as_entry(self) -> list:
-        """Render as the 5-slot row root_any_word yields for an attested word.
-
-        Downstream code must not be able to tell a reconstructed analysis from a
-        stored one, so the shape has to match exactly: stem, model, case/number
-        tags, full paradigm, the surface form looked up.  The model is mapped
-        through type_map here because that is what root_any_word does to
-        SQLite_find_name's raw model code before anyone downstream sees it.
-        """
-        return [
-            self.lemma,
-            type_map.get(self.model, self.model),
-            self.tags,
-            list(self.forms),
-            self.surface,
-        ]
-
-
-class TaddhitaDeriver:
-    """Reconstructs -tā / -tva derivatives that the lexicon does not list."""
-
     def __init__(self, suffixes: Sequence[TaddhitaSuffix] = SUFFIXES):
+        super().__init__()
         self._suffixes = tuple(suffixes)
-        ## Keyed on (lexicon identity, suffix), not on suffix alone: an
-        ## externally provisioned database (see commit 65151d6) can be pointed at
-        ## a different path mid-process, and a stale ending list would then be
-        ## reused instead of raising the deliberately fatal error below.
-        ##
-        ## The two ending sets live in ONE record rather than two parallel dicts:
-        ## they must never disagree, and reading them separately would mean
-        ## resolving the lexicon identity twice, which can change underneath a
-        ## caller mid-lookup and miss on the second read.
-        self._paradigms: Dict[Tuple[str, str], EndingSet] = {}
+
+    ## -- the exemplar, as ExemplarDeriver reads it ------------------------------
+
+    def _exemplar(self, suffix: str) -> Tuple[str, str, str]:
+        ## the stem is stored hyphenated ("a-karuṇa-tva"); its base is that stem
+        ## with the hyphens and the suffix taken off ("akaruṇa")
+        spec = self._spec(suffix)
+        return spec.exemplar, spec.model, spec.exemplar.replace("-", "")[: -len(suffix)]
+
+    def _fits(self, suffix: str, endings: Sequence[str]) -> bool:
+        stem_consonant = self._spec(suffix).stem_consonant
+        return all(ending.startswith(stem_consonant) for ending in endings)
+
+    def _licensing(self, suffix: str, endings: Sequence[str]) -> Tuple[str, ...]:
+        ## longest first, so a longer cell is never shadowed by a shorter one that
+        ## happens to be its tail; -te is dropped, see NON_LICENSING_ENDINGS
+        return tuple(
+            sorted(
+                {e for e in endings if e not in NON_LICENSING_ENDINGS},
+                key=len,
+                reverse=True,
+            )
+        )
+
+    def _name(self, suffix: str) -> str:
+        return f"-{suffix}"
 
     ## -- paradigm construction ------------------------------------------------
-
-    def clear_cache(self) -> None:
-        """Drop the memoised exemplar paradigms."""
-        self._paradigms.clear()
 
     def stored_paradigm(self, stem: str, suffix: str, session=None) -> Optional[List[str]]:
         """The paradigm the database stores for a lexicalised derivative."""
@@ -191,56 +164,6 @@ class TaddhitaDeriver:
         the suffix plus the case ending ("tā", "tayā", "tānām", ...).
         """
         return self._ending_set(suffix, session=session).endings
-
-    def _ending_set(self, suffix: str, session=None) -> "EndingSet":
-        """Everything read off one exemplar row, resolved in a single lookup."""
-        spec = self._spec(suffix)
-        key = (self._lexicon_identity(), suffix)
-
-        cached = self._paradigms.get(key)
-        if cached is not None:
-            return cached
-
-        forms = SQLite_paradigm(spec.exemplar, spec.model, session=session)
-        if not forms:
-            ## Silently skipping the derivation would look like "this word has no
-            ## analysis", which is indistinguishable from the bug this module
-            ## fixes.  A missing exemplar means the database is not the one this
-            ## code was built against, and that should be said out loud.
-            raise RuntimeError(
-                f"cannot build the -{suffix} paradigm: the database has no row for "
-                f"stem {spec.exemplar!r} / model {spec.model!r}. "
-                "The installed database is older than this code; "
-                "re-run `update-ps-database`."
-            )
-
-        ## the stem is stored hyphenated ("a-karuṇa-tva"); its base is that stem
-        ## with the hyphens and the suffix taken off ("akaruṇa")
-        exemplar_base = spec.exemplar.replace("-", "")[: -len(suffix)]
-        endings = [form[len(exemplar_base):] for form in forms]
-
-        if not all(
-            form.startswith(exemplar_base) and ending.startswith(spec.stem_consonant)
-            for form, ending in zip(forms, endings)
-        ):
-            raise RuntimeError(
-                f"the exemplar row {spec.exemplar!r} / {spec.model!r} does not "
-                f"inflect as -{suffix} does on the base {exemplar_base!r}; "
-                "the database layout has changed."
-            )
-
-        ## longest first, so a longer cell is never shadowed by a shorter one that
-        ## happens to be its tail; -te is dropped, see NON_LICENSING_ENDINGS
-        licensing = tuple(
-            sorted(
-                {e for e in endings if e not in NON_LICENSING_ENDINGS},
-                key=len,
-                reverse=True,
-            )
-        )
-        ending_set = EndingSet(endings=endings, licensing=licensing)
-        self._paradigms[key] = ending_set
-        return ending_set
 
     def paradigm(self, base: str, suffix: str, session=None) -> List[str]:
         """The full 24-form table of `base` + `suffix`."""
@@ -289,24 +212,6 @@ class TaddhitaDeriver:
             if spec.suffix == suffix:
                 return spec
         raise KeyError(f"no such taddhita suffix: {suffix!r}")
-
-    def _lexicon_identity(self) -> str:
-        """Which lexicon the cached endings were read from.
-
-        Deliberately the configured path, and NOT analysisCache.lexicon_fingerprint():
-        that helper is @lru_cache'd on its `db_path` argument, so called the way we
-        would call it (with no argument) it freezes at its first answer and never
-        notices a swap -- which makes it useless as a cache key here.  get_db_path()
-        reflects the currently configured database on every call.
-        """
-        from process_sanskrit.utils.databaseSetup import get_db_path
-
-        try:
-            return get_db_path()
-        except OSError:
-            ## the identity only keys the cache; a path that cannot be resolved
-            ## must not take down a derivation the session can perfectly well answer
-            return "unknown"
 
     def _base_of(
         self,

@@ -299,3 +299,90 @@ n_as	neuter noun/adjective ending in -as	added
 n_is	neuter noun/adjective ending in -is	added
 n_us	neuter noun/adjective ending in -us	added
 ppf-a	verb, pluperfect tense, active voice (parasmaipada)	added
+## Heritage morphology (documentation/heritage-morphology.md): codes the current tables do not use
+aor-ca	verb, aorist tense of causative verb, active voice (parasmaipada)	Heritage
+aor-cm	verb, aorist tense of causative verb, middle voice (ātmanepada)	Heritage
+con-ca	verb, conditional tense of causative verb, active voice (parasmaipada)	Heritage
+con-cm	verb, conditional tense of causative verb, middle voice (ātmanepada)	Heritage
+fut-da	verb, future tense of desiderative verb, active voice (parasmaipada)	Heritage
+fut-dm	verb, future tense of desiderative verb, middle voice (ātmanepada)	Heritage
+hn_f	feminine noun/adjective	Heritage
+hn_m	masculine noun/adjective	Heritage
+hn_n	neuter noun/adjective	Heritage
+hn_x	genderless noun/adjective	Heritage
+hp_pfut_atma_f	feminine future participle, middle voice (ātmanepada)	Heritage
+hp_pfut_atma_m	masculine future participle, middle voice (ātmanepada)	Heritage
+hp_pfut_atma_n	neuter future participle, middle voice (ātmanepada)	Heritage
+hp_pfut_para_f	feminine future participle, active voice (parasmaipada)	Heritage
+hp_pfut_para_m	masculine future participle, active voice (parasmaipada)	Heritage
+hp_pfut_para_n	neuter future participle, active voice (parasmaipada)	Heritage
+hp_pfutp_gya_f	feminine gerundive, in -ya	Heritage
+hp_pfutp_gya_m	masculine gerundive, in -ya	Heritage
+hp_pfutp_gya_n	neuter gerundive, in -ya	Heritage
+hp_pfutp_iya_f	feminine gerundive, in -anīya	Heritage
+hp_pfutp_iya_m	masculine gerundive, in -anīya	Heritage
+hp_pfutp_iya_n	neuter gerundive, in -anīya	Heritage
+hp_pfutp_tav_f	feminine gerundive, in -tavya	Heritage
+hp_pfutp_tav_m	masculine gerundive, in -tavya	Heritage
+hp_pfutp_tav_n	neuter gerundive, in -tavya	Heritage
+hp_ppa_f	feminine past active participle	Heritage
+hp_ppa_m	masculine past active participle	Heritage
+hp_ppa_n	neuter past active participle	Heritage
+hp_ppft_atma_f	feminine perfect participle, middle voice (ātmanepada)	Heritage
+hp_ppft_atma_m	masculine perfect participle, middle voice (ātmanepada)	Heritage
+hp_ppft_atma_n	neuter perfect participle, middle voice (ātmanepada)	Heritage
+hp_ppft_para_f	feminine perfect participle, active voice (parasmaipada)	Heritage
+hp_ppft_para_m	masculine perfect participle, active voice (parasmaipada)	Heritage
+hp_ppft_para_n	neuter perfect participle, active voice (parasmaipada)	Heritage
+hp_ppp_f	feminine past passive participle	Heritage
+hp_ppp_m	masculine past passive participle	Heritage
+hp_ppp_n	neuter past passive participle	Heritage
+hp_ppr_atma_f	feminine present participle, middle voice (ātmanepada)	Heritage
+hp_ppr_atma_m	masculine present participle, middle voice (ātmanepada)	Heritage
+hp_ppr_atma_n	neuter present participle, middle voice (ātmanepada)	Heritage
+hp_ppr_para_f	feminine present participle, active voice (parasmaipada)	Heritage
+hp_ppr_para_m	masculine present participle, active voice (parasmaipada)	Heritage
+hp_ppr_para_n	neuter present participle, active voice (parasmaipada)	Heritage
+hp_pprp_f	feminine present passive participle	Heritage
+hp_pprp_m	masculine present passive participle	Heritage
+hp_pprp_n	neuter present passive participle	Heritage
+ind_dabs	desiderative absolutive (gerund)	Heritage
+ind_dinf	desiderative infinitive	Heritage
+ind_iabs	intensive absolutive (gerund)	Heritage
+ind_iinf	intensive infinitive	Heritage
+ind_tasil	adverb in -tas (tasil)	Heritage
+ipf-11a	verb, imperfect tense, class 11 (denominative), active voice (parasmaipada)	Heritage
+ipf-11m	verb, imperfect tense, class 11 (denominative), middle voice (ātmanepada)	Heritage
+ipf-da	verb, imperfect tense of desiderative verb, active voice (parasmaipada)	Heritage
+ipf-dm	verb, imperfect tense of desiderative verb, middle voice (ātmanepada)	Heritage
+ipf-dp	verb, imperfect tense of desiderative verb, passive voice	Heritage
+ipf-ia	verb, imperfect tense of intensive verb, active voice (parasmaipada)	Heritage
+ipf-im	verb, imperfect tense of intensive verb, middle voice (ātmanepada)	Heritage
+ipv-11a	verb, imperative mood, class 11 (denominative), active voice (parasmaipada)	Heritage
+ipv-11m	verb, imperative mood, class 11 (denominative), middle voice (ātmanepada)	Heritage
+ipv-da	verb, imperative mood of desiderative verb, active voice (parasmaipada)	Heritage
+ipv-dm	verb, imperative mood of desiderative verb, middle voice (ātmanepada)	Heritage
+ipv-dp	verb, imperative mood of desiderative verb, passive voice	Heritage
+ipv-ia	verb, imperative mood of intensive verb, active voice (parasmaipada)	Heritage
+ipv-im	verb, imperative mood of intensive verb, middle voice (ātmanepada)	Heritage
+opt-11a	verb, optative mood, class 11 (denominative), active voice (parasmaipada)	Heritage
+opt-11m	verb, optative mood, class 11 (denominative), middle voice (ātmanepada)	Heritage
+opt-da	verb, optative mood of desiderative verb, active voice (parasmaipada)	Heritage
+opt-dm	verb, optative mood of desiderative verb, middle voice (ātmanepada)	Heritage
+opt-dp	verb, optative mood of desiderative verb, passive voice	Heritage
+opt-ia	verb, optative mood of intensive verb, active voice (parasmaipada)	Heritage
+opt-im	verb, optative mood of intensive verb, middle voice (ātmanepada)	Heritage
+pfu-a	verb, periphrastic future, active voice (parasmaipada)	Heritage
+pfu-ca	verb, periphrastic future of causative verb, active voice (parasmaipada)	Heritage
+pfu-da	verb, periphrastic future of desiderative verb, active voice (parasmaipada)	Heritage
+pre-11a	verb, present tense, class 11 (denominative), active voice (parasmaipada)	Heritage
+pre-11m	verb, present tense, class 11 (denominative), middle voice (ātmanepada)	Heritage
+pre-da	verb, present tense of desiderative verb, active voice (parasmaipada)	Heritage
+pre-dm	verb, present tense of desiderative verb, middle voice (ātmanepada)	Heritage
+pre-dp	verb, present tense of desiderative verb, passive voice	Heritage
+pre-ia	verb, present tense of intensive verb, active voice (parasmaipada)	Heritage
+pre-im	verb, present tense of intensive verb, middle voice (ātmanepada)	Heritage
+sub-a	verb, subjunctive mood, active voice (parasmaipada)	Heritage
+sub-ca	verb, subjunctive mood of causative verb, active voice (parasmaipada)	Heritage
+sub-ia	verb, subjunctive mood of intensive verb, active voice (parasmaipada)	Heritage
+sub-m	verb, subjunctive mood, middle voice (ātmanepada)	Heritage

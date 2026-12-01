@@ -141,6 +141,18 @@ inputs. Only the collected `release-dist` artifact is passed to the Trusted Publ
 
 ## Cutting a release by hand
 
+A release that ships a new lexicon database sets two constants of
+`process_sanskrit/setup/updateDB.py` in one change: `RELEASE_TAG`, the GitHub
+release whose asset `update_database()` downloads, and
+`RELEASE_HERITAGE_IMPORTER_VERSION`, the importer version of the Heritage
+tables that asset carries (`None` while it carries none). The updater replaces
+an installed database without current Heritage tables only when the second
+says the asset has them; see [database-setup.md](database-setup.md),
+"Releasing a new database". Today they are `v1.0.3` and `2`: the asset must be
+uploaded before the package that names it is published, or every update of an
+install without the tables fails on the download (and keeps the installed
+file).
+
 Prepare one synchronized version bump before building:
 
 ```bash

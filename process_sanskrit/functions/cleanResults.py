@@ -1,6 +1,6 @@
 from process_sanskrit.utils.lexicalResources import filtered_words
 from process_sanskrit.utils.dictionary_references import DICTIONARY_REFERENCES
-from process_sanskrit.utils.lexicalResources import SANSKRIT_PREFIXES
+from process_sanskrit.utils.lexicalResources import REJOINABLE_PREFIXES, SANSKRIT_PREFIXES
 from process_sanskrit.functions.dictionaryLookup import dict_search
 from process_sanskrit.utils.componentMarks import ComponentMarks
 
@@ -68,31 +68,9 @@ def roots_splitted(list_of_entries, debug=False):
         return root_dict
     
 
-## The prefixes worth re-joining, mapped to every stem root_any_word emits for the
-## prefix *itself* -- the homographs it finds alongside the upasarga, which sit
-## between the prefix and the real stem and have to be stepped over to reach it.
-## They are not guesses: root_any_word("sam") -> sam, sa, sa (the avyaya plus the
-## -a noun `sa` whose Acc.Sg is `sam`), root_any_word("ava") -> ava, ava, av (the
-## avyaya plus the verb root `av`), root_any_word("anu") -> anu, anu (no twin).
-##
-## Getting `ava` wrong here is what the old [j + 1] index was papering over: it
-## skipped one entry past the stem, which happened to hop the single `av` filler,
-## so `avaruhya` re-joined as `avaruh` by accident.  The moment the filler was
-## absent, or the stem sat last, the same +1 read the wrong word or ran off the
-## end.  Absorb the fillers by name and the index needs no fudge.
-## `duḥ` is the odd one out and belongs here anyway.  It is not an upasarga -- it
-## is absent from SANSKRIT_PREFIXES and root_any_word("duḥ") is None -- so it is
-## never *stripped*; it reaches the entry list only when the compound splitter cuts
-## a word like duḥkha in two.  That gives it no homographs of its own and so an
-## empty absorbed set, but the re-join it needs is the identical operation, and the
-## hand-written duḥ/kha block that used to do it here read `list_of_entries[1 + 2]`
-## (a typo for `i + 2`) into an already-shortened list and raised IndexError.
-REJOINABLE_PREFIXES = {
-    "sam": ("sam", "sa"),
-    "anu": ("anu",),
-    "ava": ("ava", "av"),
-    "duḥ": (),
-}
+## `REJOINABLE_PREFIXES`, the prefixes `rejoin_prefix` re-joins with the stems it
+## steps over, lives in utils/lexicalResources.py, beside the prefix tables;
+## root_any_word reads it too (`duḥ`).
 
 
 def _canonical_headword(voc_entry, queried):

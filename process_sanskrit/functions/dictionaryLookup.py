@@ -3,7 +3,7 @@ from typing import List, Dict, Optional, Tuple
 
 from sqlalchemy import text
 from process_sanskrit.utils.dictionary_references import DICTIONARY_REFERENCES
-from process_sanskrit.utils.lexicalResources import samMap
+from process_sanskrit.utils.lexicalResources import other_sam_spelling
 
 
 ## The dictionary consulted when the caller names none.  consult_references()
@@ -170,9 +170,9 @@ def attested_headword(word: str) -> Optional[str]:
     """
     if word in DICTIONARY_REFERENCES:
         return word
-    folded = samMap.get(word[:3])
-    if folded is not None and folded + word[3:] in DICTIONARY_REFERENCES:
-        return folded + word[3:]
+    folded = other_sam_spelling(word)
+    if folded is not None and folded in DICTIONARY_REFERENCES:
+        return folded
     return None
 
 

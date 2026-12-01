@@ -22,6 +22,7 @@ from process_sanskrit.functions.wordCascade import WordCascade, WordResolution
 from process_sanskrit.utils.analysisTrace import PrefixTrace, ScanTrace
 from process_sanskrit.utils.databaseSetup import session_scope
 from process_sanskrit.utils.resourcePaths import get_database_path
+from tests.heritage_fixtures import NEEDS_TABLES, WITHOUT_TABLES
 
 
 class _WithSession(unittest.TestCase):
@@ -58,9 +59,23 @@ class CascadeStageTests(_WithSession):
         self.assertEqual(resolution.prefixes.remainder, "eti")
 
     def test_dictionary_resolves_what_the_forms_table_lacks(self):
+        """`tanni`, a Monier-Williams pointer, is in no forms table, Huet's included."""
+        resolution = self.resolve("tanni")
+        self.assertEqual(resolution.stage, WordResolution.DICTIONARY)
+        self.assertEqual(resolution.entries[0][0], "tanni")
+
+    @WITHOUT_TABLES
+    def test_an_absolutive_is_a_dictionary_word_without_heritage(self):
         resolution = self.resolve("gatvā")
         self.assertEqual(resolution.stage, WordResolution.DICTIONARY)
         self.assertEqual(resolution.entries[0][0], "gatvā")
+
+    @NEEDS_TABLES
+    def test_an_absolutive_is_morphology_with_heritage(self):
+        """The headword `gatvā` first, then the Heritage reading under the root."""
+        resolution = self.resolve("gatvā")
+        self.assertEqual(resolution.stage, WordResolution.MORPHOLOGY)
+        self.assertEqual([entry[0] for entry in resolution.entries], ["gatvā", "gam"])
 
     def test_deriver_runs_after_the_dictionary(self):
         resolution = self.resolve("niṣyandatā")
@@ -68,11 +83,23 @@ class CascadeStageTests(_WithSession):
         self.assertEqual(resolution.entries[0][0], "niṣyandatā")
 
     def test_unresolved_word_is_handed_on(self):
-        resolution = self.resolve("śrutvā")
+        resolution = self.resolve("cittavṛttinirodhaḥ")
         self.assertEqual(resolution.stage, WordResolution.UNRESOLVED)
         self.assertFalse(resolution.resolved)
-        self.assertEqual(resolution.text, "śrutvā")
+        self.assertEqual(resolution.text, "cittavṛttinirodhaḥ")
         self.assertEqual(resolution.entries, [])
+
+    @WITHOUT_TABLES
+    def test_an_absolutive_no_table_has_is_handed_on(self):
+        resolution = self.resolve("śrutvā")
+        self.assertEqual(resolution.stage, WordResolution.UNRESOLVED)
+        self.assertEqual(resolution.text, "śrutvā")
+
+    @NEEDS_TABLES
+    def test_an_absolutive_huet_has_resolves_to_its_root(self):
+        resolution = self.resolve("śrutvā")
+        self.assertEqual(resolution.stage, WordResolution.MORPHOLOGY)
+        self.assertEqual([entry[0] for entry in resolution.entries], ["śru"])
 
     def test_final_letter_fix_is_part_of_the_resolution(self):
         """A final sandhi letter is read back before anything is looked up.
@@ -127,17 +154,31 @@ class ScanTraceThroughTheScannerTests(_WithSession):
         self.assertGreaterEqual(self.scan("xyzabc").skipped, 2)
 
     def test_inflector_withholds_without_counting_a_skip(self):
+        """`khādayet` leaves the tail `ayet`, an optative of `i`, which is withheld."""
+        analysis = Inflector(session=self.session).resolve(["khādayet"])[0]
+        self.assertEqual(analysis.source, TokenAnalysis.SCANNER)
+        self.assertEqual([piece.surface for piece in analysis.scan.pieces], ["khād"])
+        self.assertEqual(analysis.scan.skipped, 0)
+
+    @WITHOUT_TABLES
+    def test_arcayet_reaches_the_scanner_without_heritage(self):
         analysis = Inflector(session=self.session).resolve(["arcayet"])[0]
         self.assertEqual(analysis.source, TokenAnalysis.SCANNER)
         self.assertEqual([piece.surface for piece in analysis.scan.pieces], ["arc"])
-        self.assertEqual(analysis.scan.skipped, 0)
+
+    @NEEDS_TABLES
+    def test_arcayet_resolves_whole_with_heritage(self):
+        """Huet files the causative optative under `ṛc`, as the verb table names the root."""
+        analysis = Inflector(session=self.session).resolve(["arcayet"])[0]
+        self.assertEqual(analysis.source, TokenAnalysis.LOOKUP)
+        self.assertEqual([entry[0] for entry in analysis.entries], ["ṛc"])
 
 
 @unittest.skipUnless(get_database_path().exists(), "lexicon database is not installed")
 class TracesOnlyObserveTests(_WithSession):
     WORDS = ("gacchati", "upagacchati", "vyavaharati", "saṃgacchati", "virati",
              "anumitārthe", "pratisaṃvedanā", "ḍḍḍḍ", "api")
-    TOKENS = ("deśabandhaś", "xyzabc", "arcayet", "śrutvā", "cittavṛtti", "ḍḍḍḍ")
+    TOKENS = ("deśabandhaś", "xyzabc", "arcayet", "khādayet", "śrutvā", "cittavṛtti", "ḍḍḍḍ")
 
     def test_root_any_word_returns_the_same_with_a_trace(self):
         for word in self.WORDS:
@@ -164,8 +205,11 @@ class TracesOnlyObserveTests(_WithSession):
         ("niḥ", "gacchati"): [("nis", "nis"), ("gam", "nisgacchati")],
         ("deśabandhaś",): [("deśa", "deśa"), ("bandha", "bandhaḥ")],
         ("ḍḍḍḍ",): ["ḍḍḍḍ"],
-        ("arcayet",): ["arc"],
+        ("khādayet",): ["khād"],
     }
+    ## `arcayet` was the scanner's token before the Heritage tables answered it
+    FLAT_WITHOUT_HERITAGE = {("arcayet",): ["arc"]}
+    FLAT_WITH_HERITAGE = {("arcayet",): [("ṛc", "arcayet")]}
 
     @staticmethod
     def brief(entries):
@@ -175,6 +219,16 @@ class TracesOnlyObserveTests(_WithSession):
         for tokens, expected in self.FLAT.items():
             with self.subTest(tokens=tokens):
                 self.assertEqual(self.brief(inflect(list(tokens), session=self.session)), expected)
+
+    @WITHOUT_TABLES
+    def test_flat_analysis_without_heritage(self):
+        for tokens, expected in self.FLAT_WITHOUT_HERITAGE.items():
+            self.assertEqual(self.brief(inflect(list(tokens), session=self.session)), expected)
+
+    @NEEDS_TABLES
+    def test_flat_analysis_with_heritage(self):
+        for tokens, expected in self.FLAT_WITH_HERITAGE.items():
+            self.assertEqual(self.brief(inflect(list(tokens), session=self.session)), expected)
 
     def test_resolve_groups_the_same_entries_by_token(self):
         for tokens, expected in self.FLAT.items():
@@ -199,12 +253,23 @@ class TracesOnlyObserveTests(_WithSession):
             "gacchati": ["gacchati", "gam"],
             "upagacchati": ["upagacchati", "upa", "gam"],
             "virati": ["virati", "vi", "vi", "ratī"],
-            "gatvā": ["gatvā"],
             "niṣyandatā": ["niṣyandatā"],
         }
         for word, lemmas in expected.items():
             with self.subTest(word=word):
                 self.assertEqual([entry[0] for entry in process(word, cached=False)], lemmas)
+
+    @WITHOUT_TABLES
+    def test_detailed_gatva_without_heritage(self):
+        from process_sanskrit import process
+
+        self.assertEqual([entry[0] for entry in process("gatvā", cached=False)], ["gatvā"])
+
+    @NEEDS_TABLES
+    def test_detailed_gatva_with_heritage(self):
+        from process_sanskrit import process
+
+        self.assertEqual([entry[0] for entry in process("gatvā", cached=False)], ["gatvā", "gam"])
 
     def test_cascade_does_not_share_its_entries_with_a_later_call(self):
         """`clean_results` rewrites the list it is given; the next resolution must not see that."""

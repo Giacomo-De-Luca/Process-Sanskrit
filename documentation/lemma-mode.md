@@ -115,7 +115,16 @@ and the verb, the Monier-Williams headword, and ties the two parts together
    it.** `virati` is one part, not `vi` + `rati`. A headword found only in the
    Pali or Buddhist Hybrid dictionaries does not win, directly or through the
    re-join of rule 6: `upagacchati` is `upa` + `gam`, `anubuddha` is `anu` +
-   `buddha`.
+   `buddha`. **A verb form keeps its split** (2026-11-30): when every reading
+   of the stem is a verb form (finite, absolutive, infinitive:
+   `is_verbal_entry`), the preverb parts stay and the whole word is one more
+   lemma of the verb part, listed after its preverb keys: `āgatya` → `ā` +
+   `gatya` (`gam`, `āgam`, `āgatya`), or a search for `gam` would miss it. The
+   word is kept on the part as an internal field, `LemmaPart.headword`, and
+   added by the last pass of `finished` (`with_headwords`), so it is not joined
+   to its own preverbs. A stem with any noun reading keeps the rule (`vibhava`
+   is one part; `virati` too). Of the 2,966 snapshot inputs this changed
+   `āgatya` only.
 8. **The whole-word headword is one more lemma of a one-part word**, listed last:
    `gacchati` → `gam`, `gacchati`; `te` → `ta`, `tā`, `tad`, `yuṣmad`, `te`.
    That is the word as the analysis *matched* it, filed in any dictionary.
@@ -126,8 +135,10 @@ and the verb, the Monier-Williams headword, and ties the two parts together
    typed on its own used to come back as something else; 161 of the 628 roots of
    the verb table did. A typed headword that the analysis cut into several parts
    is one part, the whole word, as rule 7 has it for a preverb split: `sev` was
-   `se` + `u`. "Typed" means the word after text cleaning, so it is the word
-   lemma mode analyses, not the raw token.
+   `se` + `u`. Preverbs before a verbal part stay, as rule 7 has it for a verb
+   form, and the word is the verb part's `headword`. "Typed" means the word
+   after text cleaning, so it is the word lemma mode analyses, not the raw
+   token.
 9. **`members`** lists the members of a lexicalised compound, read from the
    Monier-Williams components by cutting on `—` only (see
    [dictionary-results.md](dictionary-results.md)). It is given only when the
@@ -213,11 +224,23 @@ and the verb, the Monier-Williams headword, and ties the two parts together
      also "a cow"; not `para`, 31 entries; not `dharma`), and when lemma mode
      gives X for the piece as the splitter hands it over, in pausa
      (`pausa_readings`: a split `mano` arrives as `manaḥ`, whose lemmas include
-     `manas`; a split `ātma` is indexed as `ātma` only, so `ātma` stays).
+     `manas`; a split `aṣṭā` is never indexed as `aṣṭan`, so `aṣṭā` stays; a
+     split `ātma` was indexed as `ātma` only until the Heritage tables read it
+     as `ātman`, rule 11).
      `PieceLemmas` runs lemma mode's single-word cascade and builder on the
      piece alone, without splitting it and without members, and keeps the
      answers per database; a piece the cascade cannot resolve gives no lemma,
      so its member keeps its spelling.
+
+   **A derivative the `-tā`/`-tva` deriver rebuilt** (no dictionary lists it;
+   [taddhita-derivation.md](taddhita-derivation.md)) has its base and suffix
+   as members (`pratiprasavatvena` → `pratiprasavatva`, members
+   `pratiprasava`, `tva`; `niṣyandatā` → `niṣyanda`, `tā`), from the
+   `DerivedForm` the cascade keeps (`WordResolution.derived`). A masculine form
+   the `-an` deriver reads has no suffix of its own and takes the stem's
+   members (`mahātmā` → `mahātman`, members `mahā`, `tman`, the cut of section
+   2 of known-errors.md). A derivative inside a compound (`niṣyandatāvāda`)
+   is not rebuilt.
 
    The members of a headword depend on the database only, so `LemmaLexicon`
    keeps them per database engine too (`EngineCache`, `utils/engineCache.py`),
@@ -231,6 +254,54 @@ and the verb, the Monier-Williams headword, and ties the two parts together
    members are the evaluation's `conservative` variant.
 10. **The dictionary names passed to `process()` do not apply.** Lemma mode
     reports no definitions.
+11. **Huet's morphology** ([heritage-morphology.md](heritage-morphology.md)),
+    when the database has its tables. Lemma mode reads every Heritage reading of
+    a word the current forms tables miss (the older modes only its verb forms
+    and indeclinables), and three things more:
+    - **A participle the tables link to its root gains the root**, listed after
+      the part's lemmas: `gataḥ` → `gata`, `gam`; `gacchan` → `gacchat`, `gam`.
+      The link is by lemma, so a participle the current tables answer gains it
+      too, and a root `SUPPLETIVE_ROOTS` maps brings its partner (`paśyan` →
+      `paśyat`, `paś`, `dṛś`). Only a lemma a nominal or participle entry gave
+      is read (`LemmaPart.nominal`), never a verb's root, a typed headword or a
+      key: `yatate` is the verb `yat` ("strive") and does not gain `i`, the
+      root of Huet's participle `yat`. A pronoun or indeclinable homograph
+      unrelated to the root is excluded by `tools/heritage_link_exclusions.tsv`
+      (`yat`, `uta`, `camat`, `caṭat`, `janat`), and a participle whose
+      nominative is a lexical indeclinable has no root (`tataḥ` is `tatas`,
+      `itaḥ` `itas`). It is a pass after the parts are built
+      (`LemmaBuilder.with_roots`, first in `finished`), so a compound keeps its
+      members and the preverb keys of rule 5 cover the root too. A linked
+      participle is never re-joined with its preverb, as a verb is not (rule 6):
+      `anuvartamānaḥ` → `anu` + `vartamāna`, `vṛt`, `anuvartamāna`, `anuvṛt`.
+      `PieceLemmas` does not read roots, so citation forms do not see them.
+    - **An adverb in `-tas` Huet derives has its base and `tas` as members**
+      (`LemmaLexicon.suffix_members`, asked before `members`): `yogataḥ` →
+      `yogatas`, members `yoga`, `tas`. They are kept apart from `members`,
+      whose cache the compound-member evaluation reads headword by headword.
+    - **The two hit classes** add a reading beside the one the current tables
+      give: a lexeme the current tables do not decline (`bhuvaḥ` → `bhuva`,
+      `bhū`; `śunaḥ` → `śvan`) and a lexical indeclinable (`tataḥ` → `tata`,
+      `tatas`; `tato` through its retry `tataḥ`). A lexeme is a stem the
+      current tables have in no row, with or without the component hyphen,
+      read for its forms that are nominal hits, so a variant stem the tables
+      decline under another headword adds nothing (`japaḥ` stays `japa`); see
+      heritage-morphology.md.
+12. **Two particles written as one word are two parts** (2026-11-30). `ceti`
+    is `ca` + `iti`, `cāpi` `ca` + `api`, `nāsti` `na` + `asti` (`asti`,
+    `as`). A closed table, `FUSED_PARTICLES` (`utils/lexicalResources.py`),
+    holds the 17 checked words: `ceti`, `cāpi`, `neti`, `nāpi`, `naiva`,
+    `nātra`, `vāpi`, `apīti`, `athāpi`, `yathāpi`, `tatheti`, `tathaiva`,
+    `tatrātra`, `atraiva`, `atrātha`, `ihātra`, `nāsti`. There is no rule:
+    every row was checked against the dictionaries, and `nātha` and `veti`,
+    which look like two particles, are words and are not in it. It is read in
+    `LemmaAnalyzer._analyse` before the cascade, after `read_final_sandhi`, so
+    `cety` and `nāpy` are read the same way, and each piece is analysed as a
+    word of its own. The fused word does not pass through `finished`: `nāsti`,
+    `naiva`, `nāpi` and `vāpi` are Monier-Williams headwords, and the typed
+    headword of rule 8 would put them back as one part. Three rows lose a rare
+    reading of their own: `vāpi` (Monier-Williams "pond"), the Vedic `apīti`
+    and the Buddhist Hybrid `ceti` (a shrine). The other modes are unchanged.
 
 ### Special input
 
@@ -241,6 +312,33 @@ and the verb, the Monier-Williams headword, and ties the two parts together
 | `dharm_`, `yog%`, alone | one part whose lemmas are the matching headwords |
 | `*`, `_`, `%` inside a text of several tokens | removed from the word; they are patterns only in a one-token query |
 | empty text | `[]` |
+
+**A segment before a hyphen is a stem** (2026-11-30), not a free word:
+`kuru-kṣetre` gave `kṛ` | `kuru` + `kṣetra`, so the imperative of `kṛ` was a
+lemma of the Gītā's first line. A non-final segment (`-` and `+` alike,
+[pre-split-compounds.md](pre-split-compounds.md)) loses the lemmas only a verb
+entry gave (`LemmaPart.verbal`): `kuru` keeps `kuru`, `bhava` `bhava`, `deva`
+`deva`, `rāja` loses `rāj`. What was built from those lemmas alone goes with
+them (2026-12-01): the preverb key of a verb's root (`join_preverbs`) and the
+headword of a verb form (`with_headwords`) are verbal too. Before, `āgatya-`
+dropped `gam` and kept the key `āgam` and the headword `āgatya` made from it;
+a key a nominal lemma also gives stays (`StemSegmentTests`). It gains its citation forms, **added, never
+replacing** what it has: Monier-Williams' "in compound for" (`mano` →
+`manas`, `CompoundForms.citation`) and the stem of Huet's compound-initial
+form (`rāja` → `rājan`, `mahā` → `mahat`,
+`HeritageLookup.compound_initial_stems`; with the Heritage tables only). Added,
+because rule 9 gives the joined `rājapuruṣa` the members `rāja`, `puruṣa`, and
+a hyphenated query must still match a line indexed from the joined word. A
+part left with nothing keeps its readings (`āgacchati-` keeps `ā` + `gam`,
+`āgam`, and `āgatya-` also `āgatya`: all their verb part has is the verb's),
+and the citation forms are added only to a segment of one part
+(`LemmaBuilder.as_stem`, which returns a new part: the one it reads is
+memoised). The reading is
+memoised apart from `_parts` (`LemmaAnalyzer._stem_parts`), so the same
+spelling as a free word keeps its verb: `kuru` alone is still `kṛ`. The last
+segment is read as a word, and the joined word is not looked up. Property
+test: for 40 Monier-Williams compounds of two headword members `a`, `b`, the
+input `a-b` gives parts whose lemmas contain both.
 
 A pattern is a dictionary query, and the other modes honour it only for
 single-word input. In running text the same characters are noise, and a stray
@@ -433,10 +531,18 @@ the older modes and lemma mode follow one ordering. `LemmaAnalyzer`
 per word and hands the result to `LemmaBuilder`; `LemmaLexicon` is the builder's
 only window on the dictionaries.
 
-`LemmaBuilder.finished` makes two passes over a word's parts, in this order:
-`with_typed_headword` (rule 8, the word as typed) and `join_preverbs` (rule 5,
-the keys). The order matters: a word replaced by its typed headword is one part
-and has no preverb left to join. A preverb part is marked by an internal flag,
+`LemmaBuilder.finished` makes four passes over a word's parts, in this order:
+`with_roots` (rule 11, the roots of linked participles), `with_typed_headword`
+(rule 8, the word as typed), `join_preverbs` (rule 5, the keys) and
+`with_headwords` (rule 7, the whole word a verb form stands for). The order
+matters: a word replaced by its typed headword is one part and has no preverb
+left to join, and the headword of a verb form comes after the keys so that it
+is not joined to its own preverbs. `LemmaPart` carries four internal fields,
+none exported by `as_dict`: `preverb`, `nominal` (the lemmas a nominal or
+participle entry gave), `verbal` (the lemmas only a verb entry gave) and
+`headword`. Two readings bypass `finished`: the pieces of a fused particle
+(rule 12) and the segments of a hyphenated compound, each segment read on its
+own. A preverb part is marked by an internal flag,
 `LemmaPart.preverb`, set where such parts are made (`LemmaBuilder._preverb`,
 called for the stripped prefixes of `from_lookup`, a remainder that is itself a
 prefix, and the lone preverb tokens of `from_tokens`) and never exported.
@@ -497,12 +603,34 @@ that returns every root takes the time the single-row query took.
   Macdonell or Grassmann has is not treated as a whole-word lemma (`abhaṇita` →
   `a` + `bhaṇita`).
 - A derived `-tā`/`-tva` word is one part whose only lemma is the derivative
-  (`niṣyandatā`); its base is not offered as a lemma.
+  (`niṣyandatā`); its base is not a lemma, only a member (rule 9).
+- **A feminine that is also a neuter dual keeps both readings**: `bhikṣuṇī` →
+  `bhikṣuṇī`, `bhikṣu`; `yoginī` → `yoginī`, `yogin`. The forms table has the
+  spelling as the feminine and as the neuter dual of the base, about 570 forms.
+  Dropping the dual beside the feminine was tried (2026-11-30) and removed by
+  the owner's decision: it also dropped real neuter duals (`madhunī` of
+  `madhu`, `akṣiṇī` of `akṣi`, `jagatī` of `jagat`) and the base of every
+  feminine adjective in `-ī` (`guṇavatī` lost `guṇavat`, `mahatī` `mahat`), and
+  narrowed to bases with a masculine paradigm it still dropped 546 lemmas,
+  `madhu` and `jagat` among them. See [known-errors.md](known-errors.md),
+  section 7, finding 8.
+- **The augment of rule 11's verbs** is read after `ā` and `parā` by
+  `root_any_word` in every mode ([prefix-segmentation.md](prefix-segmentation.md),
+  "The augment"). Where Huet alone reads the whole word, and only as a
+  participle or verb form, the augment wins and lemma mode keeps Huet's
+  lemmas beside the verb: `ānayat` → `ā` + `anayat` (`nī`, `ānayat`, `an`).
+  A noun or an indeclinable Huet reads stays whole, by the owner's narrower
+  rule of 2026-12-01: `āśiṣaḥ` and `āśiṣam` are `āśis`, `ākhyam` and `ākhyān`
+  `ākhyā`, `āditaḥ` `āditas`, and `āsthāt` is Huet's noun `āsthā`, not `ā` +
+  `asthāt` (the case file's `augment` group is 24 of 27).
 - `ud` is reported as `ut`, as in the other modes.
-- A re-joined part's form is built from the prefix's name and the stem's form:
-  `samvedanā` for the `saṃvedanā` of `pratisaṃvedanā`.
+- A re-joined part's form is built from the prefix's name and the stem's form.
+  With the Heritage tables `pratisaṃvedanā` is read as `prati` + Huet's
+  `saṃvedanā`, the text's own spelling; without them the form is the `sam-`
+  spelling the retry found, `samvedanā`.
 - A scanner piece's form is the piece, so an ending the scanner could not read
-  is not shown: `arc` for `arcayet`.
+  is not shown: `khād` for `khādayet` (and, without the Heritage tables, `arc`
+  for `arcayet`).
 - When a preverb token is joined to the next token by `Inflector`, the whole
   word checked against the dictionaries is their plain concatenation
   (`vi` + `avahitānām`), so rule 7 cannot recognise `vyavahita`.
@@ -553,6 +681,8 @@ that returns every root takes the time the single-row query took.
 Pinned by `tests/test_lemma_builder.py` (the rules, without the lexicon),
 `tests/test_word_cascade.py` (the cascade and the traces),
 `tests/test_lemma_mode.py` (the contract through `process()`, and `LemmaLexicon`
-against the installed dictionaries) and `tests/test_shared_verb_forms.py` (verb
+against the installed dictionaries), `tests/test_shared_verb_forms.py` (verb
 forms of several roots: the lookup, `every_verb_root`, lemma mode, and the other
-modes unchanged).
+modes unchanged) and `tests/test_lemma_repairs.py` (the repairs of
+2026-11-30, one class per repair, against
+`benchmarks/lemma-search-cases.json`).

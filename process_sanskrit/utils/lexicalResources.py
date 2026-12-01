@@ -10,9 +10,13 @@
 #   SANSKRIT_PREFIXES: dictionary of common Sanskrit prefixes
 #   PARTICLE_PREFIXES: the prefixes above that running text uses as particles (api)
 #   PREFIX_LOOKUP_SPELLINGS: the spelling under which a stripped prefix is looked up
+#   REJOINABLE_PREFIXES: the prefixes the output re-joins, with the stems it steps over
 #   SUPPLETIVE_ROOTS: the root a reader looks up for a verb the table files elsewhere
+#   FUSED_PARTICLES: two particles written as one word (ceti -> ca iti), for lemma mode
 #   PAUSA_EXTRA_FINALS, pausa_readings: the pausa spellings a compound-initial form stands for
 #   MEMBER_PARTICLES, MEMBER_SUFFIXES: pieces of a hyphenated analysis that are no compound member
+#   samMap, other_sam_spelling: the two spellings of the prefix sam-
+#   velar_anusvara_spelling: the cascade's one anusvāra retry (ṅ -> ṃ)
 #   and the __all__ list of variables that are exported by this module
 #
 #  
@@ -97,6 +101,25 @@ def read_final_sandhi(word):
         return word[:-len(spelling)] + sound
     if word and word[-1] in sanskritFixedSandhiMap:
         return word[:-1] + sanskritFixedSandhiMap[word[-1]]
+    return word
+
+
+## A word-initial `ś` is spelt `ch` after a final `t`/`d` (`tat śrutvā` ->
+## `tac chrutvā`), and editions print the two words apart.  See
+## documentation/initial-ch.md.
+INITIAL_SA_SPELLING = ('ch', 'ś')
+
+
+def read_initial_sandhi(word):
+    """`word` with an initial `ch` read as the `ś` it stands for after `t`/`d`.
+
+    `chrutvā` -> `śrutvā`, `chāstram` -> `śāstram`; a word that does not start
+    with `ch` is returned as is.  Whether the `ś` reading is wanted is the
+    caller's decision: most words in `ch` are genuine (`chāyā`, `chid`).
+    """
+    spelling, sound = INITIAL_SA_SPELLING
+    if word.startswith(spelling):
+        return sound + word[len(spelling):]
     return word
 
 
@@ -259,6 +282,35 @@ PREFIX_LOOKUP_SPELLINGS = {
     'praty': 'prati',
 }
 
+## The prefixes worth re-joining, mapped to every stem root_any_word emits for the
+## prefix *itself* -- the homographs it finds alongside the upasarga, which sit
+## between the prefix and the real stem and have to be stepped over to reach it.
+## They are not guesses: root_any_word("sam") -> sam, sa, sa (the avyaya plus the
+## -a noun `sa` whose Acc.Sg is `sam`), root_any_word("ava") -> ava, ava, av (the
+## avyaya plus the verb root `av`), root_any_word("anu") -> anu, anu (no twin).
+##
+## Getting `ava` wrong here is what the old [j + 1] index was papering over: it
+## skipped one entry past the stem, which happened to hop the single `av` filler,
+## so `avaruhya` re-joined as `avaruh` by accident.  The moment the filler was
+## absent, or the stem sat last, the same +1 read the wrong word or ran off the
+## end.  Absorb the fillers by name and the index needs no fudge.
+## `duḥ` is the odd one out and belongs here anyway.  It is not an upasarga -- it
+## is absent from SANSKRIT_PREFIXES and root_any_word("duḥ") is None -- so it is
+## never *stripped*; it reaches the entry list only when the compound splitter cuts
+## a word like duḥkha in two.  That gives it no homographs of its own and so an
+## empty absorbed set, but the re-join it needs is the identical operation, and the
+## hand-written duḥ/kha block that used to do it in cleanResults read `list_of_entries[1 + 2]`
+## (a typo for `i + 2`) into an already-shortened list and raised IndexError.
+## `rejoin_prefix` (functions/cleanResults.py) and `LemmaLexicon.joined_headword`
+## read it; root_any_word leaves its `duḥ` unresolved.  See
+## documentation/prefix-rejoin.md.  Do not "simplify" it.
+REJOINABLE_PREFIXES = {
+    "sam": ("sam", "sa"),
+    "anu": ("anu",),
+    "ava": ("ava", "av"),
+    "duḥ": (),
+}
+
 ## Verbs whose forms the verb table files under a root other than the one a
 ## reader looks them up under.  `paśyati` is the present of `dṛś`, but the table
 ## files that present under the root `paś`, so it reached `paś` only.  Lemma
@@ -324,6 +376,36 @@ UPASARGAS_WEIGHTS = {
     'su': 0.1
 }
 
+## Two particles written as one word, and the words they stand for (`ceti` is
+## `ca iti`).  A closed table, not a rule: every row is a form checked against
+## the dictionaries, and productive sandhi is not tried.  Words that only look
+## like two particles are not here: `nātha` is a noun, `veti` a form of `vī`.
+## Some rows are also rare words, which lose that reading: `vāpi` (a pond, a
+## variant of `vāpī`), the Vedic `apīti` ("entering into"), the Buddhist Hybrid
+## `ceti` (a shrine).  Lemma mode reads the table before the single-word
+## cascade, with the last letter read as `read_final_sandhi` reads it (`cety`
+## is `ceti` before a vowel); the other modes do not read it.  See
+## documentation/lemma-mode.md, "Fused particles".
+FUSED_PARTICLES = {
+    'ceti': ('ca', 'iti'),
+    'cāpi': ('ca', 'api'),
+    'neti': ('na', 'iti'),
+    'nāpi': ('na', 'api'),
+    'naiva': ('na', 'eva'),
+    'nātra': ('na', 'atra'),
+    'nāsti': ('na', 'asti'),
+    'vāpi': ('vā', 'api'),
+    'apīti': ('api', 'iti'),
+    'athāpi': ('atha', 'api'),
+    'yathāpi': ('yathā', 'api'),
+    'tatheti': ('tathā', 'iti'),
+    'tathaiva': ('tathā', 'eva'),
+    'tatrātra': ('tatra', 'atra'),
+    'atraiva': ('atra', 'eva'),
+    'atrātha': ('atra', 'atha'),
+    'ihātra': ('iha', 'atra'),
+}
+
 INDECLINABLES = {
     'iva', 'eva', 'ca', 'vā', 'hi', 'tu', 'api',
     'iti', 'yathā', 'tathā', 'yatra', 'tatra'
@@ -338,6 +420,23 @@ samMap = {
         'san': 'saṃ',
         'sañ': 'saṃ',
 }
+
+
+def other_sam_spelling(word):
+    """`word` with its `sam-` in the other spelling `samMap` gives (`saṅkara` -> `saṃkara`), or None."""
+    folded = samMap.get(word[0:3])
+    return folded + word[3:] if folded is not None else None
+
+
+def velar_anusvara_spelling(word):
+    """`word` with every `ṅ` written as the anusvāra (`ahaṅkāraḥ` -> `ahaṃkāraḥ`), or None without one.
+
+    The one anusvāra retry of the single-word cascade, which tries it on a whole
+    word that missed (`WordCascade.resolve`); the Heritage retry guard holds a
+    reading back for this spelling on that call only (`root_any_word`'s
+    `anusvara_retry`).
+    """
+    return word.replace('ṅ', 'ṃ') if 'ṅ' in word else None
 
 
 ## Pieces of a hyphenated components string (Edgerton, Grassmann) that are a
@@ -366,13 +465,17 @@ __all__ = [
     'SANSKRIT_PREFIXES',
     'PARTICLE_PREFIXES',
     'PREFIX_LOOKUP_SPELLINGS',
+    'REJOINABLE_PREFIXES',
     'SUPPLETIVE_ROOTS',
     'PAUSA_EXTRA_FINALS',
     'pausa_readings',
     'MEMBER_PARTICLES',
     'MEMBER_SUFFIXES',
     'UPASARGAS_WEIGHTS',
+    'FUSED_PARTICLES',
     'INDECLINABLES',
     'samMap',
+    'other_sam_spelling',
+    'velar_anusvara_spelling',
     'filtered_words']
 

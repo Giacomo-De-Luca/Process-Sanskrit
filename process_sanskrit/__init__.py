@@ -5,7 +5,6 @@ from process_sanskrit.setup.updateDB import DatabaseUpdateError, update_database
 
 
 import logging
-import warnings
 import io
 import sys
 import os # Needed for os.devnull
@@ -20,11 +19,10 @@ sp_logger.addHandler(logging.NullHandler()) # Add handler that does nothing
 sp_logger.propagate = False # Prevent messages going to the root logger
 sp_logger.setLevel(logging.CRITICAL)
 
-# 3. Disable warnings from SQLAlchemy
-warnings.filterwarnings('ignore', category=UserWarning, module='sqlalchemy')
-
-# 5. Silence all other warnings
-warnings.filterwarnings('ignore')
+# No warning filter is installed: a filter here would apply to the caller's
+# whole process.  The splitter's "No splits found" warning is the only one the
+# pipeline used to trigger, and the pipeline now calls the splitter without it
+# (`Parser._split_or_none`); see documentation/warnings.md.
 
 
 # 7. Create a context manager to suppress all output temporarily

@@ -21,11 +21,17 @@ from process_sanskrit.functions.dictionaryLookup import (
     consult_references,
     dict_search,
 )
+from process_sanskrit.functions.anStemDerivation import an_stem_deriver
 from process_sanskrit.functions.rootAnyWord import root_any_word
+from process_sanskrit.functions.exemplarDerivation import DerivedForm
 from process_sanskrit.functions.taddhitaDerivation import taddhita_deriver
 from process_sanskrit.utils.analysisTrace import PrefixTrace
 from process_sanskrit.utils.dictionary_references import DICTIONARY_REFERENCES
-from process_sanskrit.utils.lexicalResources import read_final_sandhi
+from process_sanskrit.utils.lexicalResources import (
+    read_final_sandhi,
+    read_initial_sandhi,
+    velar_anusvara_spelling,
+)
 
 ## the characters a one-word query may use as a dictionary pattern
 WILDCARD_CHARACTERS = re.compile(r"[*_%]")
@@ -42,6 +48,8 @@ class WordResolution:
     dictionary entry the cascade put in front of `entries`, when the surface
     form is itself a headword (`gacchati` in the Pali dictionary); it is also
     `entries[0]`.  `prefixes` is what the forms-table lookup stripped.
+    `derived` is what the deriver rebuilt, at the DERIVED stage (its base and
+    suffix are lemma mode's members of the word).
     """
 
     MORPHOLOGY = "morphology"
@@ -54,6 +62,7 @@ class WordResolution:
     entries: list
     headword: Optional[list]
     prefixes: PrefixTrace
+    derived: Optional[DerivedForm] = None
 
     @property
     def resolved(self) -> bool:
@@ -121,13 +130,18 @@ class WordCascade:
         text = read_final_sandhi(text)
 
         ## if the text is a single word, try to find the word first using the inflection table then if it fails on the dictionary for exact match, the split if it fails
-        result = root_any_word(text, session=session, _memo=request_memo, _trace=trace)
+        ## `anusvara_retry`: the retry below follows this call, so a Heritage
+        ## reading waits for the anusvāra spelling the tables may have
+        ## (`ahaṅkāraḥ` -> `ahaṃkāraḥ`); documentation/heritage-morphology.md
+        result = root_any_word(
+            text, session=session, _memo=request_memo, _trace=trace, anusvara_retry=True
+        )
         if debug == True:
             print("rooting result", result)
 
-        if result is None and "ṅ" in text:
-            ## this is removed, it was not triggering, and it was not clear if it was useful: or "ñ" in text
-            tentative = text.replace("ṅ", "ṃ")
+        tentative = velar_anusvara_spelling(text)
+        if result is None and tentative is not None:
+            ## this is removed, it was not triggering, and it was not clear if it was useful: or "ñ" in text
             attempt = root_any_word(
                 tentative, session=session, _memo=request_memo, _trace=trace
             )
@@ -142,17 +156,6 @@ class WordCascade:
             if attempt is not None:
                 result = attempt
 
-        ## if the words starts with C, try to find out if it's the sandhied form of a word starting with S
-        if result is None and text[0:1] == "ch":
-            #print("tentative", text)
-            tentative = 'ś' + text[1:] 
-            attempt = root_any_word(
-                tentative, session=session, _memo=request_memo, _trace=trace
-            )
-            #print("attempt", attempt)
-            if attempt is not None:
-                result = attempt
-
         if result is None:
             # Check if word exists in dictionary references before trying to split
             if text in DICTIONARY_REFERENCES:
@@ -161,6 +164,19 @@ class WordCascade:
                 result_vocabulary = dict_search([text], *dict_names, session=session)
                 if isinstance(result_vocabulary[0][2], dict):
                     return WordResolution(text, WordResolution.DICTIONARY, result_vocabulary, None, trace)
+
+        ## An initial `ch` may be the sandhi spelling of `ś` (`tac chrutvā` is
+        ## `tat śrutvā`).  It is tried only after the whole-word dictionary
+        ## check, so that an attested `ch` headword (`chur`, `chup`, the
+        ## Pali `chava`) keeps its own reading; see documentation/initial-ch.md.
+        if result is None:
+            tentative = read_initial_sandhi(text)
+            if tentative != text:
+                attempt = root_any_word(
+                    tentative, session=session, _memo=request_memo, _trace=trace
+                )
+                if attempt is not None:
+                    result = attempt
 
         if result is not None:
             headword = None
@@ -237,7 +253,11 @@ class WordCascade:
             ## losing the lemma.  Rebuild it from its base instead.  This runs
             ## last on purpose: an attested word, however it ends, is already
             ## resolved above and never gets here.
-            derived = taddhita_deriver.derive(text, session=session)
+            ## then the masculine strong forms of an -an stem the forms table
+            ## declines as a neuter only (`mahātmā` -> `mahātman`), as last
+            derived = taddhita_deriver.derive(text, session=session) or an_stem_deriver.derive(
+                text, session=session
+            )
             if derived is not None:
                 if debug:
                     print("taddhita derivation", derived)
@@ -250,6 +270,6 @@ class WordCascade:
                 entry = derived.as_entry() + consult_references(
                     derived.base, *(dict_names or (DEFAULT_DICTIONARY,)), session=session
                 )
-                return WordResolution(text, WordResolution.DERIVED, [entry], None, trace)
+                return WordResolution(text, WordResolution.DERIVED, [entry], None, trace, derived=derived)
 
         return WordResolution(text, WordResolution.UNRESOLVED, [], None, trace)

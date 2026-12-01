@@ -175,7 +175,8 @@ credits). Its figures may also be inflated by training-set overlap; see Caveats.
   - `akrūra` read as `krūra`
 - **Dead or overreaching preprocessing.**
   - `text[0:1] == "ch"` (`process.py`) can never be true, so the `ch` → `ś` retry is
-    dead code.
+    dead code. Fixed since, on the single-word path: see
+    [initial-ch.md](initial-ch.md).
   - `preprocess` rewrites every `jj` as `j j`, which sends single words such as
     `sajjana` down the sentence path.
 - **Headwords from non-Sanskrit or empty entries.** The headword for finite verbs

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "Import Huet's morphology XML into heritage_* tables of a copy of the lexicon (documentation/heritage-morphology.md). Run from the repository root: uv run python tools/build_heritage_morphology.py. Relative paths are read from the repository root. To build the release artifact in place, set database to the file to publish.",
+  "source": {
+    "path": "process_sanskrit/resources/HuetInflectionTables/SL_morph.xml.gz",
+    "sha256": "a6249412343fa81b15a798d83cef41d2bde76c6e31e5248d78d507bc1a189ea4",
+    "url": "https://sanskrit.uohyd.ac.in/SKT/DATA/XML/SL_morph.xml.gz",
+    "dictionary_version": "Sanskrit Heritage Dictionary 3.84, 2026-09-30",
+    "licence": "Lesser General Public Licence for Linguistic Resources (LGPLLR)",
+    "copyright": "© Gérard Huet 1994-2026"
+  },
+  "source_database": "process_sanskrit/resources/SQliteDB.sqlite",
+  "database": "build/heritage/SQliteDB.sqlite",
+  "lemma_overrides": "tools/heritage_lemma_overrides.tsv",
+  "link_exclusions": "tools/heritage_link_exclusions.tsv",
+  "reports": "build/heritage/reports"
+}

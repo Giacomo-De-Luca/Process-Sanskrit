@@ -34,7 +34,7 @@ def analyze_sandhi(
     attempts: int = 10,
 ) -> SplitResult:
     """Compute one statistical split and its score without cache I/O."""
-    splits = _get_parser().split(text_to_split, limit=attempts)
+    splits = _get_parser()._split_or_none(text_to_split, limit=attempts)
     if splits is None:
         simple_split = text_to_split.split()
         if simple_split:

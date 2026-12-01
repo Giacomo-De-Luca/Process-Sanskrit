@@ -154,9 +154,16 @@ class VariantTests(unittest.TestCase):
             self.assertEqual(self.members(spec, "mahāratha"), ["mahā", "ratha"], mode)
             self.assertEqual(self.members(spec, "dharmakṣetra"), ["dharma", "kṣetra"], mode)
             self.assertEqual(self.members(spec, "paraloka"), ["para", "loka"], mode)
-        ## `ātma` is only "in compound for ātman", but a split `ātma` is indexed as `ātma`
+        ## `aṣṭā` is "in compound for aṣṭan", but a split `aṣṭā` is never indexed as `aṣṭan`
+        self.assertEqual(self.members({"lemma_form": "xref"}, "aṣṭādaśa")[0], "aṣṭan")
+        self.assertEqual(self.members({"lemma_form": "xref_guarded"}, "aṣṭādaśa")[0], "aṣṭā")
+        ## `ātma` follows the piece: `ātma` on a database without the Heritage
+        ## tables, `ātman` once they read the split `ātma` as `ātman` (lemma-mode.md, rule 9)
+        from process_sanskrit import process
+        piece = {lemma for item in process("ātma", mode="lemmas") for part in item["parts"] for lemma in part["lemmas"]}
         self.assertEqual(self.members({"lemma_form": "xref"}, "ātmajñāna")[0], "ātman")
-        self.assertEqual(self.members({"lemma_form": "xref_guarded"}, "ātmajñāna")[0], "ātma")
+        self.assertEqual(self.members({"lemma_form": "xref_guarded"}, "ātmajñāna")[0],
+                         "ātman" if "ātman" in piece else "ātma")
 
     def test_merged_vowel_repair(self):
         junction = {"merged_vowel": "junction"}

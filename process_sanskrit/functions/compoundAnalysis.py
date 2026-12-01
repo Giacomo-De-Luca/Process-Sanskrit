@@ -54,6 +54,7 @@ def evaluate_compound_split(
     debug: bool = False,
     _memo=None,
     vowel_restorations=None,
+    heritage: bool = False,
 ) -> float:
     """
     Evaluates the quality of a potential compound split by examining:
@@ -94,7 +95,7 @@ def evaluate_compound_split(
         remaining_analysis = True
     else:
         remaining_analysis = root_any_word(
-            remaining, session=session, _memo=_memo
+            remaining, session=session, _memo=_memo, heritage=heritage
         )
         ## the cut may have swallowed the remainder's initial vowel; check the
         ## same restorations root_compounds applies between segments, or
@@ -102,7 +103,7 @@ def evaluate_compound_split(
         if not remaining_analysis and vowel_restorations:
             for initial_vowel in vowel_restorations:
                 remaining_analysis = root_any_word(
-                    initial_vowel + remaining, session=session, _memo=_memo
+                    initial_vowel + remaining, session=session, _memo=_memo, heritage=heritage
                 )
                 if remaining_analysis:
                     break
@@ -169,6 +170,7 @@ def dict_word_iterative(
     session=None,
     debug: bool = False,
     _memo=None,
+    heritage: bool = False,
 ) -> Optional[Tuple[str, str]]:
     """
     Enhanced dictionary word lookup that considers compound formation rules
@@ -200,7 +202,7 @@ def dict_word_iterative(
         print(f"Attempting to match word: {word}")
 
     # First try root_any_word on complete word (keep existing logic)
-    root_result = root_any_word(temp_word, session=session, _memo=_memo)
+    root_result = root_any_word(temp_word, session=session, _memo=_memo, heritage=heritage)
     if root_result:
         if debug:
             print(f"Found inflected form: {temp_word}")
@@ -220,6 +222,7 @@ def dict_word_iterative(
                 debug=debug,
                 _memo=_memo,
                 vowel_restorations=vowel_restorations,
+                heritage=heritage,
             )
             candidate_rank = _CompoundCandidateRank.for_word(temp_word, split_score)
 
@@ -246,6 +249,7 @@ def dict_word_iterative(
                         debug=debug,
                         _memo=_memo,
                         vowel_restorations=vowel_restorations,
+                        heritage=heritage,
                     )
                     candidate_rank = _CompoundCandidateRank.for_word(
                         test_word, split_score
@@ -278,6 +282,7 @@ def root_compounds(
     session=None,
     _memo=None,
     _trace=None,
+    heritage_cuts: bool = False,
 ):
     """
     Analyzes a long Sanskrit compound with improved sandhi handling between segments.
@@ -287,6 +292,12 @@ def root_compounds(
     without saying so in its result, and that is the difference between a
     compound it read and a word it did not understand.  The return value is the
     same with or without a trace.
+
+    `heritage_cuts` decides whether the Heritage readings take part in choosing
+    where to cut.  They do not by default: measured on the snapshot they cut no
+    better (held-out segmentation equal) and they cut `kleśavad` as `kleś` +
+    `avat`.  A matched piece is still read with them.  See
+    documentation/heritage-morphology.md, trap 2.
     """
     if _memo is None:
         _memo = {}
@@ -311,7 +322,7 @@ def root_compounds(
         best_match = None
         best_length = 0
         first_match = dict_word_iterative(
-            remaining, session=session, _memo=_memo
+            remaining, session=session, _memo=_memo, heritage=heritage_cuts
         )
 
         
@@ -345,7 +356,7 @@ def root_compounds(
 
                     # First try root_any_word with the sandhi-modified version
                     root_result = root_any_word(
-                        test_word, session=session, _memo=_memo
+                        test_word, session=session, _memo=_memo, heritage=heritage_cuts
                     )
                     if root_result:
                         if debug:
@@ -362,7 +373,7 @@ def root_compounds(
                     # If no inflected form found, try dictionary match
                     if not root_result:
                         test_match = dict_word_iterative(
-                            test_word, session=session, _memo=_memo
+                            test_word, session=session, _memo=_memo, heritage=heritage_cuts
                         )
                         if test_match and len(test_match[0]) > best_length:
                             best_match = test_match
@@ -376,7 +387,7 @@ def root_compounds(
                 if debug:
                     print(f"Trying with S instead of ch: {test_word}")
                 test_match = dict_word_iterative(
-                    test_word, session=session, _memo=_memo
+                    test_word, session=session, _memo=_memo, heritage=heritage_cuts
                 )
                 if test_match and len(test_match[0]) > best_length:
                     best_match = test_match

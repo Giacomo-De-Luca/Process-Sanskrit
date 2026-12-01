@@ -31,6 +31,7 @@ from process_sanskrit.utils.compoundMembers import (
 from process_sanskrit.utils.lexicalResources import pausa_readings
 from process_sanskrit.utils.preverbSandhi import PreverbSandhi
 from process_sanskrit.utils.resourcePaths import get_database_path
+from tests.heritage_fixtures import NEEDS_TABLES, WITHOUT_TABLES
 
 
 def has_database():
@@ -406,11 +407,23 @@ class MembersTests(unittest.TestCase):
         })
 
     def test_no_citation_form_for_a_word_of_its_own_or_one_lemma_mode_does_not_give(self):
-        ## a split `ātma` is indexed as `ātma`; `rāja` is also a word ("king")
+        ## `aṣṭā` is "in compound for aṣṭan", and a split `aṣṭā` is not indexed as
+        ## `aṣṭan`; `rāja` is also a word ("king")
         self.assertMembers({
             "mahāratha": ["mahā", "ratha"], "dharmakṣetra": ["dharma", "kṣetra"], "paraloka": ["para", "loka"],
-            "ātmaja": ["ātma", "ja"], "rājaputra": ["rāja", "putra"],
+            "aṣṭāpada": ["aṣṭā", "pada"], "rājaputra": ["rāja", "putra"],
         })
+
+    @WITHOUT_TABLES
+    def test_atma_keeps_its_spelling_without_heritage(self):
+        ## a split `ātma` is indexed as `ātma` only
+        self.assertMembers({"ātmaja": ["ātma", "ja"]})
+
+    @NEEDS_TABLES
+    def test_atma_is_atman_with_heritage(self):
+        ## Huet reads a split `ātma` as the neuter nominative of `ātman`, so lemma
+        ## mode gives `ātman` for it, and the member takes that citation form
+        self.assertMembers({"ātmaja": ["ātman", "ja"]})
 
     def test_a_merged_vowel_is_read_again_at_the_mark(self):
         ## `maha` is Monier-Williams' own "in compound for mahā before ṛ", so it stays

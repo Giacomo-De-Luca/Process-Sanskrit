@@ -25,16 +25,17 @@ See documentation/lemma-mode.md for the rules and the measurements behind them.
 
 import re
 from dataclasses import dataclass, field, replace
-from typing import Dict, FrozenSet, List, Optional
+from typing import Dict, FrozenSet, List, Optional, Tuple
 
 import regex
 
-from process_sanskrit.functions.cleanResults import REJOINABLE_PREFIXES, rejoin_prefix
+from process_sanskrit.functions.cleanResults import rejoin_prefix
 from process_sanskrit.functions.dictionaryLookup import (
     attested_headword,
     dict_search,
     headword_components,
 )
+from process_sanskrit.functions.heritageLookup import HeritageLookup
 from process_sanskrit.functions.inflect import Inflector, TokenAnalysis
 from process_sanskrit.functions.process import WILDCARD_CHARACTERS, clean_iast, to_iast
 from process_sanskrit.functions.rootAnyWord import every_verb_root
@@ -45,9 +46,12 @@ from process_sanskrit.utils.compoundVerbs import CompoundVerbIndex
 from process_sanskrit.utils.dictionary_references import DICTIONARY_REFERENCES
 from process_sanskrit.utils.engineCache import EngineCache
 from process_sanskrit.utils.lexicalResources import (
+    FUSED_PARTICLES,
     PARTICLE_PREFIXES,
+    REJOINABLE_PREFIXES,
     SANSKRIT_PREFIXES,
     SUPPLETIVE_ROOTS,
+    read_final_sandhi,
 )
 from process_sanskrit.utils.paradigm import is_verbal_entry
 from process_sanskrit.utils.preverbSandhi import PreverbSandhi
@@ -61,8 +65,15 @@ class LemmaPart:
     `lemmas` are alternatives and may be empty, which is how an unknown part is
     reported.  `members` are the members of a lexicalised compound, when the
     dictionary marks them.  `preverb` marks a part that is a preverb of the
-    part after it; `LemmaBuilder.join_preverbs` reads it, and it is never
-    exported.
+    part after it; `LemmaBuilder.join_preverbs` reads it.  `nominal` names the
+    lemmas a nominal or participle entry gave, the only ones a participle root
+    is added to (`LemmaBuilder.with_roots`); `verbal` the lemmas only a verb
+    entry gave (finite, absolutive, infinitive), and those built from them
+    alone: the preverb key of a verb's root (`āgam`) and the headword of a verb
+    form (`āgatya`).  A segment before a hyphen drops them (`as_stem`).
+    `headword` is a whole-word headword the part's verb form stands for
+    (`āgatya` for `ā` + `gatya`), listed after the preverb keys
+    (`LemmaBuilder.with_headwords`).  None of the four is exported.
 
     A part is never modified once made: parts are memoised per word and shared
     between its repeats, so every change returns a new one.
@@ -72,17 +83,30 @@ class LemmaPart:
     lemmas: List[str]
     members: List[str] = field(default_factory=list)
     preverb: bool = False
+    nominal: Tuple[str, ...] = ()
+    verbal: Tuple[str, ...] = ()
+    headword: Optional[str] = None
+
+    @property
+    def is_verbal(self) -> bool:
+        """True for a part read from verb entries only."""
+        return bool(self.verbal) and not self.nominal
 
     def with_lemma(self, lemma: str) -> "LemmaPart":
         """This part with one more alternative, listed last; unchanged if present."""
         return self.with_lemmas([lemma])
 
-    def with_lemmas(self, lemmas: List[str]) -> "LemmaPart":
-        """This part with the lemmas it lacks appended in order; unchanged if none."""
+    def with_lemmas(self, lemmas: List[str], verbal=()) -> "LemmaPart":
+        """This part with the lemmas it lacks appended in order; unchanged if none.
+
+        Those of the added lemmas that are in `verbal` were built from the
+        part's verbal lemmas alone, and are verbal too.
+        """
         added = [lemma for lemma in dict.fromkeys(lemmas) if lemma not in self.lemmas]
         if not added:
             return self
-        return replace(self, lemmas=self.lemmas + added)
+        built = tuple(lemma for lemma in added if lemma in verbal)
+        return replace(self, lemmas=self.lemmas + added, verbal=self.verbal + built)
 
     def as_dict(self) -> dict:
         shape = {"form": self.form, "lemmas": list(self.lemmas)}
@@ -192,6 +216,30 @@ class LemmaLexicon:
         """The Monier-Williams headwords of `preverbs` + `stem`; [] if it records none."""
         return CompoundVerbIndex(self.session).headwords(preverbs, stem)
 
+    def roots_of(self, lemma: str) -> Tuple[str, ...]:
+        """The roots of a participle stem the Heritage tables link (`gata` -> `gam`); () otherwise."""
+        return HeritageLookup(self.session).roots_of(lemma)
+
+    def suffix_members(self, lemma: str) -> List[str]:
+        """The base and `tas` of an adverb in `-tas` (`yogatas` -> `yoga`, `tas`); [] otherwise.
+
+        Read from the Heritage tables, apart from `members`: that cache is
+        shared with the compound-member evaluation, which compares it headword
+        by headword.
+        """
+        return list(HeritageLookup(self.session).suffix_members(lemma))
+
+    def citation_forms(self, form: str) -> List[str]:
+        """The stems a compound-initial spelling stands for; [] if none.
+
+        Monier-Williams' "in compound for" (`mano` -> `manas`, read as rule 9
+        reads a member: `CompoundForms.citation`), then the stem of Huet's
+        compound-initial form (`rāja` -> `rājan`, `mahā` -> `mahat`).
+        """
+        found = [CompoundForms(self.session).citation(form, PieceLemmas(self.session))]
+        found.extend(HeritageLookup(self.session).compound_initial_stems(form))
+        return [stem for stem in dict.fromkeys(found) if stem != form]
+
     def headwords_matching(self, pattern: str) -> List[str]:
         """Every headword a `_` / `%` pattern matches, in dictionary order."""
         payload = dict_search([pattern], session=self.session)[0][2]
@@ -222,14 +270,36 @@ class LemmaBuilder:
                 lemmas.append(SUPPLETIVE_ROOTS[entry[0]])
         return list(dict.fromkeys(lemmas))
 
-    def _part(self, form: str, lemmas: List[str]) -> LemmaPart:
+    @staticmethod
+    def _nominal_lemmas(entries) -> Tuple[str, ...]:
+        """The lemmas of the nominal and participle `entries`: a verb's root is not a participle."""
+        return tuple(dict.fromkeys(entry[0] for entry in entries if not is_verbal_entry(entry)))
+
+    @classmethod
+    def _verbal_lemmas(cls, entries) -> Tuple[str, ...]:
+        """The lemmas only the verb `entries` gave, a mapped root included (`paś`, `dṛś`)."""
+        nominal = set(cls._nominal_lemmas(entries))
+        verbs = [entry for entry in entries if is_verbal_entry(entry)]
+        return tuple(lemma for lemma in cls._lemmas(verbs) if lemma not in nominal)
+
+    def _part(self, form: str, lemmas: List[str], nominal: Tuple[str, ...] = (),
+              verbal: Tuple[str, ...] = ()) -> LemmaPart:
         """A part, with its compound members when it has exactly one reading.
 
         With several alternative lemmas the members would belong to one of them
-        and nothing in the part would say which.
+        and nothing in the part would say which.  An adverb in `-tas` has its
+        base and `tas` (`yogatas`), before any dictionary's cut.  `nominal` and
+        `verbal` are the lemmas a nominal or participle entry gave and those
+        only a verb entry gave (`LemmaPart`).
         """
-        members = self.lexicon.members(lemmas[0]) if len(lemmas) == 1 else []
-        return LemmaPart(form, lemmas, members)
+        if len(lemmas) != 1:
+            return LemmaPart(form, lemmas, [], nominal=nominal, verbal=verbal)
+        members = self.lexicon.suffix_members(lemmas[0]) or self.lexicon.members(lemmas[0])
+        return LemmaPart(form, lemmas, members, nominal=nominal, verbal=verbal)
+
+    def _stem_part(self, form: str, stems: list) -> LemmaPart:
+        """The part of the entries that resolved one span."""
+        return self._part(form, self._lemmas(stems), self._nominal_lemmas(stems), self._verbal_lemmas(stems))
 
     def _headword_part(self, word: str) -> LemmaPart:
         """A piece only the dictionaries can know: a headword, or nothing."""
@@ -240,12 +310,16 @@ class LemmaBuilder:
         """The innermost prefix and a nominal stem as one attested word, if they are one.
 
         A verb is never re-joined: its preverb stays a part, so that a search for
-        the root finds every preverb compound of it.
+        the root finds every preverb compound of it.  Nor is a participle the
+        Heritage tables link to its root: `anu` + `gataḥ` stays two parts, and
+        `with_roots` gives the second `gam` and the keys `anugata`, `anugam`.
         """
         innermost = prefixes[-1]
         if innermost not in REJOINABLE_PREFIXES:
             return None
         if any(is_verbal_entry(stem) for stem in stems):
+            return None
+        if any(self.lexicon.roots_of(lemma) for lemma in self._nominal_lemmas(stems)):
             return None
         joined = [
             headword
@@ -274,11 +348,17 @@ class LemmaBuilder:
         whole = analysed[-1][4]
         stems = [entry for entry in analysed if entry[4] == whole]
         if not prefixes:
-            return [self._part(whole, self._lemmas(stems))]
+            return [self._stem_part(whole, stems)]
 
-        ## a whole word Monier-Williams or Apte files is a lemma, not a split
+        ## a whole word Monier-Williams or Apte files is a lemma, not a split --
+        ## unless the split is a verb form: then the preverb split stays and the
+        ## word is one more lemma of the verb (`āgatya`: `ā` + `gatya`, with
+        ## `gam`, `āgam`, `āgatya`).  A noun keeps the rule (`virati`)
+        headword = None
         if self.lexicon.has_sanskrit_headword(whole):
-            return [self._part(whole, [whole])]
+            if not all(is_verbal_entry(stem) for stem in stems):
+                return [self._part(whole, [whole])]
+            headword = whole
 
         outer = list(prefixes.prefixes)
         ## the inflector reads two preverbs the splitter cut off together (`upa`
@@ -288,7 +368,7 @@ class LemmaBuilder:
             return [self._preverb(prefix) for prefix in outer + [prefixes.remainder]]
         stem_part = self._rejoined(outer, stems, prefixes.remainder)
         if stem_part is None:
-            stem_part = self._part(prefixes.remainder, self._lemmas(stems))
+            stem_part = replace(self._stem_part(prefixes.remainder, stems), headword=headword)
         else:
             outer = outer[:-1]
         return [self._preverb(prefix) for prefix in outer] + [stem_part]
@@ -307,9 +387,16 @@ class LemmaBuilder:
             word = resolution.entries[0][0]
             return [self._part(word, [self.lexicon.headword(word) or word])]
         if resolution.stage == WordResolution.DERIVED:
-            ## the components belong to the base the word was derived from
             entry = resolution.entries[0]
-            return [LemmaPart(entry[4], [entry[0]])]
+            derived = resolution.derived
+            if derived is None:
+                return [LemmaPart(entry[4], [entry[0]])]
+            if derived.members:
+                ## a derivative no dictionary lists: its base and suffix
+                ## (`pratiprasavatva`: `pratiprasava`, `tva`), not the base's members
+                return [LemmaPart(entry[4], [entry[0]], list(derived.members))]
+            ## a form of a listed stem: the stem's own members
+            return [self._part(entry[4], [entry[0]])]
         return []
 
     @staticmethod
@@ -365,15 +452,50 @@ class LemmaBuilder:
 
         One part gains the word as one more alternative, listed last.  Several
         parts give way to one part for the whole word, as a whole word wins over
-        its preverb split (`sev` was `se` + `u`).
+        its preverb split (`sev` was `se` + `u`), except preverbs before a verb
+        form: they stay, and the word is one more lemma of the verb, after its
+        keys (`with_headwords`), as `from_lookup` has it for a matched word.
         """
         if not self.lexicon.has_sanskrit_headword(word):
             return parts
-        if any(word in part.lemmas for part in parts):
+        if any(word in part.lemmas or word == part.headword for part in parts):
             return parts
         if len(parts) == 1:
             return [parts[0].with_lemma(word)]
+        if len(parts) > 1 and all(part.preverb for part in parts[:-1]) and parts[-1].is_verbal:
+            last = parts[-1]
+            return parts[:-1] + [replace(last, headword=last.headword or word)]
         return [self._part(word, [word])]
+
+    @staticmethod
+    def as_stem(part: LemmaPart, citations: List[str]) -> LemmaPart:
+        """`part` read as a segment before a hyphen: a stem, not a free word.
+
+        Its verbal readings go (`kuru` is not the imperative of `kṛ` in
+        `kuru-kṣetre`), with the preverb keys and the headword built from them
+        (`LemmaPart.verbal`), and its citation forms are added, never replacing
+        what it has: the joined `rājapuruṣa` has the member `rāja`, and a
+        hyphenated query must still match it.  A part with nothing but verbal
+        readings and no citation form keeps them: a segment is never left
+        empty.  Returns a new part: the one read is memoised and shared.
+        """
+        kept = [lemma for lemma in part.lemmas if lemma not in part.verbal]
+        if not kept and not citations:
+            return part
+        return replace(part, lemmas=kept, verbal=()).with_lemmas(citations)
+
+    @staticmethod
+    def with_headwords(parts: List[LemmaPart]) -> List[LemmaPart]:
+        """Each verb part that stands for a whole-word headword with that word, listed last.
+
+        A pass after the preverb keys, so the headword is not joined to its own
+        preverbs: `āgatya` -> `ā` + `gatya` (`gam`, `āgam`, `āgatya`).  Only a
+        verb part has one, so the headword is verbal (`LemmaPart.verbal`).
+        """
+        return [
+            part.with_lemmas([part.headword], verbal=(part.headword,)) if part.headword else part
+            for part in parts
+        ]
 
     def preverb_keys(self, preverbs: List[str], lemma: str) -> List[str]:
         """The compound `preverbs` and `lemma` make, as the lemmas that tie them.
@@ -401,7 +523,8 @@ class LemmaBuilder:
         `vyavahṛ`).  A preverb carries its own name only, so that name is its
         lemma.  A preverb with nothing after it adds nothing; a part without
         lemmas, or a particle such as `api`, takes no key, and still ends the
-        run.
+        run.  A key built from verbal lemmas only is verbal too (`āgam` from
+        `gam`; `LemmaPart.verbal`).
         """
         joined: List[LemmaPart] = []
         run: List[str] = []
@@ -411,26 +534,61 @@ class LemmaBuilder:
                 joined.append(part)
                 continue
             if run and not PARTICLE_PREFIXES.intersection(part.lemmas):
+                keys = [(lemma, key) for lemma in part.lemmas for key in self.preverb_keys(run, lemma)]
+                other = {key for lemma, key in keys if lemma not in part.verbal}
                 part = part.with_lemmas(
-                    [key for lemma in part.lemmas for key in self.preverb_keys(run, lemma)]
+                    [key for _, key in keys],
+                    verbal=[key for lemma, key in keys if lemma in part.verbal and key not in other],
                 )
             run = []
             joined.append(part)
         return joined
 
+    def with_roots(self, parts: List[LemmaPart]) -> List[LemmaPart]:
+        """Each part with the roots of its linked participle lemmas, listed after its lemmas.
+
+        A pass after the parts are built, not a step of `_lemmas`: there a
+        second lemma would cost a compound its members, and the noun re-join
+        would make `sam` + `gam` one part.  `gataḥ` is `gata` and gains `gam`.
+        The link is by name, so only a lemma a nominal or participle entry gave
+        is read (`LemmaPart.nominal`), never a verb's root, a typed headword or
+        a key: the verb `yat` ("strive") of `yatate` is no participle of `i`.
+        """
+        return [
+            part.with_lemmas(self._roots([lemma for lemma in part.lemmas if lemma in part.nominal]))
+            for part in parts
+        ]
+
+    def _roots(self, lemmas: List[str]) -> List[str]:
+        """The linked roots of `lemmas`, each with the root `SUPPLETIVE_ROOTS` adds to it (`paś`, `dṛś`)."""
+        roots = []
+        for lemma in lemmas:
+            for root in self.lexicon.roots_of(lemma):
+                roots.append(root)
+                if root in SUPPLETIVE_ROOTS:
+                    roots.append(SUPPLETIVE_ROOTS[root])
+        return roots
+
     def finished(self, word: str, parts: List[LemmaPart]) -> List[LemmaPart]:
         """The parts of `word` as they are reported.
 
-        The typed headword goes first: a word it replaces is one part, and has
-        no preverb left to join.
+        The roots of linked participles first, then the typed headword: a word
+        it replaces is one part, and has no preverb left to join; then the
+        preverb keys, one per lemma, roots included (`anugam`); then the
+        whole-word headword of a verb form after its preverbs (`āgatya`).
         """
-        return self.join_preverbs(self.with_typed_headword(word, parts))
+        return self.with_headwords(
+            self.join_preverbs(self.with_typed_headword(word, self.with_roots(parts)))
+        )
 
 
 class _MemberlessLexicon(LemmaLexicon):
     """A lexicon that gives no members, so that `PieceLemmas` cannot recurse into them."""
 
     def members(self, lemma: str) -> List[str]:
+        return []
+
+    def suffix_members(self, lemma: str) -> List[str]:
         return []
 
 
@@ -473,7 +631,10 @@ class PieceLemmas:
             if not resolution.resolved:
                 return frozenset()
             parts = self._builder.from_resolution(resolution)
-        return frozenset(lemma for part in parts for lemma in part.lemmas)
+        ## a verb form behind a headword (`āgatya`) still answers for the headword
+        return frozenset(
+            lemma for part in parts for lemma in part.lemmas + ([part.headword] if part.headword else [])
+        )
 
 
 class LemmaAnalyzer:
@@ -510,6 +671,7 @@ class LemmaAnalyzer:
         self.cascade = WordCascade(session=session, memo=self.memo, debug=debug)
         self.inflector = Inflector(session=session, memo=self.memo, debug=debug)
         self._parts_of: Dict[str, List[LemmaPart]] = {}
+        self._stem_parts_of: Dict[str, List[LemmaPart]] = {}
 
     def analyze(self, text, *, input_scheme: Optional[str] = None) -> List[dict]:
         """One item per whitespace token of `text`, in order.
@@ -549,6 +711,19 @@ class LemmaAnalyzer:
             self._parts_of[word] = self._analyse(word) or [LemmaPart(word, [])]
         return self._parts_of[word]
 
+    def _stem_parts(self, segment: str) -> List[LemmaPart]:
+        """The parts of a segment before a hyphen, read as a stem (`LemmaBuilder.as_stem`).
+
+        Kept apart from `_parts`: the same spelling as a free word keeps its
+        verb (`kuru` alone is still `kṛ`).  A segment of one part gains the
+        citation forms of its spelling.
+        """
+        if segment not in self._stem_parts_of:
+            parts = self._parts(segment)
+            citations = self.lexicon.citation_forms(segment) if len(parts) == 1 else []
+            self._stem_parts_of[segment] = [self.builder.as_stem(part, citations) for part in parts]
+        return self._stem_parts_of[segment]
+
     def _analyse(self, word: str) -> List[LemmaPart]:
         if word.endswith("*"):
             stem = word[:-1]
@@ -562,12 +737,20 @@ class LemmaAnalyzer:
         if "_" in word or "%" in word:
             return [LemmaPart(word, self.lexicon.headwords_matching(word))]
         if "-" in word or "+" in word:
+            ## a segment before a hyphen is a stem (`kuru-kṣetre`); the last is
+            ## read as a word, and the joined word is not looked up
+            segments = [segment for segment in re.split(r"[-+]", word) if segment]
             return [
                 part
-                for segment in re.split(r"[-+]", word)
-                if segment
-                for part in self._parts(segment)
+                for index, segment in enumerate(segments)
+                for part in (self._parts(segment) if index == len(segments) - 1 else self._stem_parts(segment))
             ]
+        fused = FUSED_PARTICLES.get(read_final_sandhi(word))
+        if fused is not None:
+            ## two particles written as one (`ceti`): the parts of each word.  Not
+            ## through `finished`, whose typed headword would put back the
+            ## Monier-Williams headwords `nāsti`, `naiva`, `nāpi`, `vāpi`
+            return [part for piece in fused for part in self._parts(piece)]
 
         resolution = self.cascade.resolve(word)
         if resolution.resolved:

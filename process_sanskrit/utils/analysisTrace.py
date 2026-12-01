@@ -9,6 +9,10 @@ the flattening that `mode="lemmas"` needs:
 * how many characters the scanner could not match at all, which it steps over
   without saying so.
 
+A fourth trace is for measurement, not for lemma mode: `HeritageTrace` records
+which spellings the Heritage tables answered (`HeritageLookup.tracing`), so a
+before/after comparison can tell a change Huet made from one it did not.
+
 Each function takes an optional trace and fills it in as it goes.  A trace only
 observes: with or without one, the function returns exactly the same thing.
 Pinned by tests/test_word_cascade.py.
@@ -86,4 +90,33 @@ class ScanTrace:
         self.pieces = [piece for piece in self.pieces if piece.entries]
 
 
-__all__ = ["PrefixTrace", "ScanPiece", "ScanTrace"]
+@dataclass
+class HeritageTrace:
+    """The spellings the Heritage tables answered, and with which kinds of reading.
+
+    `answers` holds one `(spelling, kinds, hit)` per answer, in order: `kinds`
+    names the readings (`na`, `pa`, `v`, `vu`, `ind`, `tasil`; `root` and
+    `tas-members` for the links lemma mode reads by lemma), and `hit` is
+    true for a reading read beside a word the current tables answer (the two
+    hit classes of lemma mode).  An answer the request memo gives again is
+    recorded again.
+    """
+
+    answers: List[tuple] = field(default_factory=list)
+
+    def record(self, spelling: str, kinds: List[str], *, hit: bool = False) -> None:
+        self.answers.append((spelling, tuple(kinds), hit))
+
+    def as_list(self) -> List[dict]:
+        """The distinct answers, as plain data: `{"word", "kinds", "hit"}`."""
+        seen = dict.fromkeys(self.answers)
+        return [
+            {"word": spelling, "kinds": [f"hit-{kind}" if hit else kind for kind in kinds], "hit": hit}
+            for spelling, kinds, hit in seen
+        ]
+
+    def __bool__(self) -> bool:
+        return bool(self.answers)
+
+
+__all__ = ["HeritageTrace", "PrefixTrace", "ScanPiece", "ScanTrace"]

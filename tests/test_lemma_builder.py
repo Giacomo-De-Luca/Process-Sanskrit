@@ -27,9 +27,11 @@ import unittest
 
 from process_sanskrit.functions.inflect import TokenAnalysis
 from process_sanskrit.functions.lemmaAnalysis import LemmaBuilder, LemmaPart, ScannerPolicy
+from process_sanskrit.functions.taddhitaDerivation import DerivedForm
 from process_sanskrit.functions.wordCascade import WordResolution
 from process_sanskrit.utils.analysisTrace import PrefixTrace, ScanTrace
 from process_sanskrit.utils.componentMarks import ComponentMarks
+from process_sanskrit.utils.loadResources import type_map
 from process_sanskrit.utils.paradigm import is_one_letter_root
 
 
@@ -65,13 +67,22 @@ def stripped(prefixes, remainder):
 class FakeLexicon:
     """The builder's only window on the dictionaries, replaced here by tables."""
 
-    def __init__(self, *, sanskrit=(), headwords=(), members=None, joins=None, compound_verbs=None):
+    def __init__(self, *, sanskrit=(), headwords=(), members=None, joins=None, compound_verbs=None,
+                 roots=None, suffix_members=None):
         self.compound_verb_table = compound_verbs or {}
         self.sanskrit = set(sanskrit)
         self.headwords = set(headwords)
         self.member_table = members or {}
         self.joins = joins or {}
         self.join_requests = []
+        self.root_table = roots or {}
+        self.suffix_table = suffix_members or {}
+
+    def roots_of(self, lemma):
+        return tuple(self.root_table.get(lemma, ()))
+
+    def suffix_members(self, lemma):
+        return list(self.suffix_table.get(lemma, []))
 
     def has_sanskrit_headword(self, word):
         return word in self.sanskrit
@@ -679,6 +690,91 @@ class FinishedWordTests(unittest.TestCase):
         self.assertEqual(pairs(parts), [("prati", ["prati"]), ("eti", ["i", "pratī"])])
 
 
+class ParticipleRootTests(unittest.TestCase):
+    """A linked participle stem brings its root along, as a pass after the parts are built."""
+
+    LEXICON = dict(roots={"gata": ["gam"], "buddha": ["budh"]}, joins={("anu", "gata"): "anugata"})
+
+    def builder(self, **changes):
+        return LemmaBuilder(FakeLexicon(**{**self.LEXICON, **changes}))
+
+    def test_the_root_follows_the_participle(self):
+        parts = self.builder().with_roots([LemmaPart("gataḥ", ["gata"], nominal=("gata",))])
+        self.assertEqual(pairs(parts), [("gataḥ", ["gata", "gam"])])
+
+    def test_a_nominal_entry_marks_its_lemma(self):
+        (part,) = self.builder().from_lookup([noun("gata", "gataḥ")])
+        self.assertEqual(part.nominal, ("gata",))
+        self.assertEqual(pairs(self.builder().with_roots([part])), [("gataḥ", ["gata", "gam"])])
+
+    def test_a_verbs_root_gains_no_participle_root(self):
+        """`yatate` is the verb `yat`; Huet's present participle `yat` of `i` has nothing to do with it."""
+        builder = self.builder(roots={"yat": ["i"]})
+        (part,) = builder.from_lookup([verb("yat", "yatate")])
+        self.assertEqual(part.nominal, ())
+        self.assertEqual(pairs(builder.with_roots([part])), [("yatate", ["yat"])])
+
+    def test_a_typed_headword_or_a_key_gains_no_root(self):
+        part = LemmaPart("gata", ["gata"])
+        self.assertEqual(pairs(self.builder().with_roots([part])), [("gata", ["gata"])])
+
+    def test_a_linked_root_brings_its_suppletive_root(self):
+        """`paśyat` is linked to `paś`, under which the verb table files the present of `dṛś`."""
+        parts = self.builder(roots={"paśyat": ["paś"]}).with_roots(
+            [LemmaPart("paśyan", ["paśyat"], nominal=("paśyat",))]
+        )
+        self.assertEqual(pairs(parts), [("paśyan", ["paśyat", "paś", "dṛś"])])
+
+    def test_a_part_without_a_linked_lemma_is_unchanged(self):
+        part = LemmaPart("rāmaḥ", ["rāma"])
+        self.assertIs(self.builder().with_roots([part])[0], part)
+
+    def test_the_parts_read_are_not_modified(self):
+        part = LemmaPart("gataḥ", ["gata"], nominal=("gata",))
+        self.builder().with_roots([part])
+        self.assertEqual(part.lemmas, ["gata"])
+
+    def test_the_mark_is_not_exported(self):
+        self.assertEqual(LemmaPart("gataḥ", ["gata"], nominal=("gata",)).as_dict(), {"form": "gataḥ", "lemmas": ["gata"]})
+
+    def test_a_linked_participle_is_never_rejoined_with_its_preverb(self):
+        """`anu` + `gataḥ` stays two parts; the root and the compound keys follow."""
+        builder = self.builder()
+        parts = builder.from_lookup(
+            [particle("anu"), stamped(noun("gata", "gataḥ"), "anugataḥ")], stripped(["anu"], "gataḥ")
+        )
+        self.assertEqual(pairs(parts), [("anu", ["anu"]), ("gataḥ", ["gata"])])
+        self.assertEqual(builder.lexicon.join_requests, [])
+        self.assertEqual(
+            pairs(builder.finished("anugataḥ", parts)),
+            [("anu", ["anu"]), ("gataḥ", ["gata", "gam", "anugata", "anugam"])],
+        )
+
+    def test_without_a_link_the_noun_is_rejoined_as_before(self):
+        parts = self.builder(roots={}).from_lookup(
+            [particle("anu"), stamped(noun("gata", "gataḥ"), "anugataḥ")], stripped(["anu"], "gataḥ")
+        )
+        self.assertEqual(pairs(parts), [("anugataḥ", ["anugata"])])
+
+    def test_finished_adds_roots_before_the_typed_headword_and_the_keys(self):
+        parts = self.builder(sanskrit={"gata"}).finished("gata", [LemmaPart("gata", ["gata"], nominal=("gata",))])
+        self.assertEqual(pairs(parts), [("gata", ["gata", "gam"])])
+
+
+class SuffixMemberTests(unittest.TestCase):
+    """An adverb in `-tas` Huet derives has its base and `tas` as members."""
+
+    def test_suffix_members_come_before_the_dictionary_members(self):
+        lexicon = FakeLexicon(suffix_members={"yogatas": ["yoga", "tas"]}, members={"yogatas": ["yo", "gatas"]})
+        part = LemmaBuilder(lexicon).from_lookup([particle("yogatas")])[0]
+        self.assertEqual(part.as_dict(), {"form": "yogatas", "lemmas": ["yogatas"], "members": ["yoga", "tas"]})
+
+    def test_the_dictionary_members_otherwise(self):
+        lexicon = FakeLexicon(members={"svabhāvatas": ["sva", "bhāva", "tas"]})
+        part = LemmaBuilder(lexicon).from_lookup([particle("svabhāvatas")])[0]
+        self.assertEqual(part.members, ["sva", "bhāva", "tas"])
+
+
 class SuppletiveRootTests(unittest.TestCase):
     """A verb the table files under another root brings that root along."""
 
@@ -711,6 +807,154 @@ class SuppletiveRootTests(unittest.TestCase):
 
     def test_an_unrelated_verb_is_unchanged(self):
         self.assertEqual(self.lemmas([verb("gam", "gacchati")]), [["gam"]])
+
+
+def neuter(lemma, surface, tags):
+    return [lemma, type_map["n_u"], tags, NOMINAL, surface]
+
+
+def feminine(lemma, surface):
+    return [lemma, type_map["f_I"], [("Nom", "Sg")], NOMINAL, surface]
+
+
+DUALS = [("Nom", "Du"), ("Acc", "Du"), ("Voc", "Du")]
+
+
+class NeuterDualTests(unittest.TestCase):
+    """R6, dropped: a feminine citation form that is also the neuter dual of its base.
+
+    The forms table has `bhikṣuṇī` as the neuter dual of `bhikṣu` beside the
+    feminine `bhikṣuṇī`.  Dropping the dual also dropped real neuter duals
+    (`madhunī`, `jagatī`) and the base of every feminine adjective in `-ī`
+    (`guṇavatī`), even when narrowed to bases with a masculine paradigm, so
+    both readings stay (documentation/lemma-repairs-handoff.md, R6).
+    """
+
+    def test_the_feminine_and_the_base_both_stay(self):
+        entries = [feminine("bhikṣuṇī", "bhikṣuṇī"), neuter("bhikṣu", "bhikṣuṇī", DUALS)]
+        parts = LemmaBuilder(FakeLexicon()).from_lookup(entries)
+        self.assertEqual(pairs(parts), [("bhikṣuṇī", ["bhikṣuṇī", "bhikṣu"])])
+
+
+class DerivedMemberTests(unittest.TestCase):
+    """R3: a derivative the `-tā`/`-tva` deriver rebuilt has its base and suffix as members."""
+
+    def resolution(self, derived):
+        entry = ResolutionPartTests.looked_up(noun("pratiprasavatva", "pratiprasavatvena"))
+        return WordResolution(
+            "pratiprasavatvena", WordResolution.DERIVED, [entry], None, PrefixTrace(), derived=derived
+        )
+
+    def test_base_and_suffix(self):
+        derived = DerivedForm("pratiprasavatva", "pratiprasava", "tva", "n_a", None, [], "pratiprasavatvena")
+        parts = LemmaBuilder(FakeLexicon()).from_resolution(self.resolution(derived))
+        self.assertEqual(
+            shapes(parts),
+            [{"form": "pratiprasavatvena", "lemmas": ["pratiprasavatva"], "members": ["pratiprasava", "tva"]}],
+        )
+
+
+class VerbBehindHeadwordTests(unittest.TestCase):
+    """R7: a verb form whose whole word is a headword keeps its preverb split.
+
+    `āgatya` is a Monier-Williams headword; `gatya` is the absolutive of `gam`.
+    The headword is added to the stem part, after the preverb keys.  Nouns keep
+    the whole-word rule (`virati`).
+    """
+
+    ABSOLUTIVE = [ "gam", type_map["ind_abs"], None, ["gatya"]]
+
+    def entries(self):
+        return [particle("ā"), self.ABSOLUTIVE + ["āgatya"]]
+
+    def test_the_split_is_kept_and_the_headword_added_after_the_key(self):
+        builder = LemmaBuilder(FakeLexicon(sanskrit={"āgatya"}))
+        parts = builder.finished("āgatya", builder.from_lookup(self.entries(), stripped(["ā"], "gatya")))
+        self.assertEqual(pairs(parts), [("ā", ["ā"]), ("gatya", ["gam", "āgam", "āgatya"])])
+
+    def test_a_finite_verb_too(self):
+        builder = LemmaBuilder(FakeLexicon(sanskrit={"āyāti"}))
+        entries = [particle("ā"), verb("yā", "āyāti")]
+        parts = builder.finished("āyāti", builder.from_lookup(entries, stripped(["ā"], "yāti")))
+        self.assertEqual(pairs(parts), [("ā", ["ā"]), ("yāti", ["yā", "āyā", "āyāti"])])
+
+    def test_a_noun_keeps_the_whole_word_rule(self):
+        builder = LemmaBuilder(FakeLexicon(sanskrit={"virati"}))
+        entries = [particle("vi"), noun("rati", "virati")]
+        parts = builder.finished("virati", builder.from_lookup(entries, stripped(["vi"], "rati")))
+        self.assertEqual(pairs(parts), [("virati", ["virati"])])
+
+    def test_a_remainder_that_is_also_a_noun_keeps_the_whole_word_rule(self):
+        """`vibhava`: `bhava` is a noun and an imperative; a noun reading keeps the rule."""
+        builder = LemmaBuilder(FakeLexicon(sanskrit={"vibhava"}))
+        entries = [particle("vi"), noun("bhava", "vibhava"), verb("bhū", "vibhava")]
+        parts = builder.finished("vibhava", builder.from_lookup(entries, stripped(["vi"], "bhava")))
+        self.assertEqual(pairs(parts), [("vibhava", ["vibhava"])])
+
+    def test_the_typed_headword_keeps_a_preverb_and_a_verbal_part(self):
+        builder = LemmaBuilder(FakeLexicon(sanskrit={"āgatya"}))
+        verbal = LemmaPart("gatya", ["gam"], verbal=("gam",))
+        parts = builder.finished("āgatya", [preverb("ā"), verbal])
+        self.assertEqual(pairs(parts), [("ā", ["ā"]), ("gatya", ["gam", "āgam", "āgatya"])])
+
+    def test_the_typed_headword_still_replaces_other_parts(self):
+        """`sev` was `se` + `u`: no preverb, so the whole word wins as before."""
+        builder = LemmaBuilder(FakeLexicon(sanskrit={"sev"}))
+        parts = builder.finished("sev", [LemmaPart("se", ["sa", "se"]), LemmaPart("u", ["u"], verbal=("u",))])
+        self.assertEqual(pairs(parts), [("sev", ["sev"])])
+
+    def test_the_flags_are_not_exported(self):
+        part = LemmaPart("gatya", ["gam"], verbal=("gam",), headword="āgatya")
+        self.assertEqual(part.as_dict(), {"form": "gatya", "lemmas": ["gam"]})
+
+
+class StemSegmentTests(unittest.TestCase):
+    """R4: a segment before a hyphen loses every lemma a verb entry gave (`LemmaBuilder.as_stem`).
+
+    The keys `join_preverbs` builds from a verb's root and the headword
+    `with_headwords` adds to a verb part were made from the verb, so they go
+    with it: `āgatya-kṣetre` kept `āgam` and `āgatya` after `gam` was dropped.
+    A part that would be left with nothing keeps what it has.
+    """
+
+    def finished(self, word, parts, **tables):
+        builder = LemmaBuilder(FakeLexicon(**tables))
+        return builder, builder.finished(word, parts)
+
+    def test_the_keys_of_a_dropped_verb_go_with_it(self):
+        """`vi` + `bhava`: the noun `bhava` and its key stay, the root `bhū` and its key `vibhū` go."""
+        stem = LemmaPart("bhava", ["bhava", "bhū"], nominal=("bhava",), verbal=("bhū",))
+        builder, parts = self.finished("vibhava", [preverb("vi"), stem])
+        self.assertEqual(pairs(parts), [("vi", ["vi"]), ("bhava", ["bhava", "bhū", "vibhava", "vibhū"])])
+        self.assertEqual(builder.as_stem(parts[1], []).lemmas, ["bhava", "vibhava"])
+
+    def test_the_headword_of_a_verb_goes_with_it(self):
+        """`āgatya`: the root, its key and the headword are all the verb's; a citation form is what is left."""
+        builder, parts = self.finished("āgatya", [preverb("ā"), LemmaPart("gatya", ["gam"], verbal=("gam",))],
+                                       sanskrit={"āgatya"})
+        self.assertEqual(pairs(parts), [("ā", ["ā"]), ("gatya", ["gam", "āgam", "āgatya"])])
+        self.assertEqual(builder.as_stem(parts[1], ["gati"]).lemmas, ["gati"])
+
+    def test_a_part_left_with_nothing_is_unchanged(self):
+        builder, parts = self.finished("āgatya", [preverb("ā"), LemmaPart("gatya", ["gam"], verbal=("gam",))],
+                                       sanskrit={"āgatya"})
+        self.assertIs(builder.as_stem(parts[1], []), parts[1])
+
+    def test_a_key_a_noun_also_gives_stays(self):
+        """A key built from a nominal lemma too is not the verb's alone."""
+        stem = LemmaPart("gati", ["gati", "gam"], nominal=("gati",), verbal=("gam",))
+        builder, parts = self.finished("x", [preverb("ā"), stem],
+                                       compound_verbs={(("ā",), "gati"): ["āgam"], (("ā",), "gam"): ["āgam"]})
+        self.assertEqual(parts[1].lemmas, ["gati", "gam", "āgam"])
+        self.assertEqual(builder.as_stem(parts[1], []).lemmas, ["gati", "āgam"])
+
+    def test_the_part_read_is_not_modified(self):
+        """Parts are memoised and shared: `as_stem` returns a new one."""
+        stem = LemmaPart("bhava", ["bhava", "bhū"], nominal=("bhava",), verbal=("bhū",))
+        builder, parts = self.finished("vibhava", [preverb("vi"), stem])
+        before = (list(parts[1].lemmas), parts[1].verbal)
+        builder.as_stem(parts[1], ["bhavas"])
+        self.assertEqual((parts[1].lemmas, parts[1].verbal), before)
 
 
 if __name__ == "__main__":

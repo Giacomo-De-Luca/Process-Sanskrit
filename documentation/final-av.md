@@ -30,8 +30,10 @@ splitter hands on (`samādhāv eva`) is read the same way. Lemma mode keeps the
 word as typed as a lemma when Monier-Williams or Apte has it (rule 8 of
 [lemma-mode.md](lemma-mode.md)), so `samādhāv` gives `samādhi`, `samādhāv`.
 
-The hybrid cache signature is `hybrid-morphology-v13`: the split path's
-morphology changed, so v12 rows must not answer for it.
+The hybrid cache signature was taken to `hybrid-morphology-v13` for this: the
+split path's morphology changed, so v12 rows must not answer for it. It is now
+`hybrid-morphology-v16` ([heritage-morphology.md](heritage-morphology.md),
+[lemma-repairs-handoff.md](lemma-repairs-handoff.md)).
 
 ## What changed
 

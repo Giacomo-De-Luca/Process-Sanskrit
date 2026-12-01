@@ -74,7 +74,12 @@ unattested join stays split, and the attested one still collapses.
 
 The three prefix blocks used to be near-duplicates carrying divergent guards and
 dead code — the in-file `TODO` asked for "a generalised function for prefixes".
-They are now one `rejoin_prefix()` helper driven by a table:
+They are now one `rejoin_prefix()` helper driven by a table. The table lives in
+`utils/lexicalResources.py` since 2026-12-01 (it was in `cleanResults.py`):
+`root_any_word` reads it too, to leave `duḥ` unresolved, and lemma mode's
+`LemmaLexicon.joined_headword`, so it is one table beside the other prefix
+tables rather than an import from the output layer. Its contents did not
+change:
 
 ```python
 REJOINABLE_PREFIXES = {

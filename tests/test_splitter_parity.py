@@ -425,7 +425,10 @@ class SplitterTests(unittest.TestCase):
 
 
 class SandhiSplitterWrapperTests(unittest.TestCase):
-    """Contract between the pipeline wrapper and Parser.split()."""
+    """Contract between the pipeline wrapper and Parser._split_or_none().
+
+    The wrapper calls the quiet form of split(); see documentation/warnings.md.
+    """
 
     def test_one_attempt_uses_the_single_returned_candidate(self):
         import process_sanskrit.functions.sandhiSplitter as sandhi_module
@@ -435,7 +438,7 @@ class SandhiSplitterWrapperTests(unittest.TestCase):
         candidate._transcoded_tokens.return_value = [
             "asti", "uttarasyām", "diśi"
         ]
-        parser.split.return_value = [candidate]
+        parser._split_or_none.return_value = [candidate]
         wrapper_scorer = Mock()
         wrapper_scorer.rank_splits.return_value = [
             (["asti", "uttarasyām", "diśi"], 0.75, {"length": 0.5})
@@ -456,7 +459,7 @@ class SandhiSplitterWrapperTests(unittest.TestCase):
         import process_sanskrit.functions.sandhiSplitter as sandhi_module
 
         parser = Mock()
-        parser.split.side_effect = RuntimeError("native scorer is unavailable")
+        parser._split_or_none.side_effect = RuntimeError("native scorer is unavailable")
         with patch.object(sandhi_module, "_get_parser", return_value=parser):
             with self.assertRaisesRegex(RuntimeError, "native scorer is unavailable"):
                 sandhi_module.analyze_sandhi("astyuttarasyāṃdiśi")

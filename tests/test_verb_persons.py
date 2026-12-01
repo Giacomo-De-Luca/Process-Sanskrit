@@ -3,7 +3,7 @@
 import unittest
 
 from process_sanskrit import process
-from process_sanskrit.utils.paradigm import VERBAL_PERSONS, tags_for
+from process_sanskrit.utils.paradigm import NOMINAL_CASES, NUMBERS, VERBAL_PERSONS, cell_index, cell_tag, tags_for
 from process_sanskrit.utils.resourcePaths import get_database_path
 
 
@@ -30,6 +30,34 @@ class VerbPersonTests(unittest.TestCase):
                 self.assertEqual(
                     tags_for(forms, word, rows=VERBAL_PERSONS), [expected]
                 )
+
+
+class CellIndexTests(unittest.TestCase):
+    """`cell_index` and `cell_tag`: the one place a table read across is indexed."""
+
+    def test_a_nominal_cell(self):
+        self.assertEqual(cell_index("Dat", "Sg"), 9)
+        self.assertEqual(cell_tag(9), ("Dat", "Sg"))
+
+    def test_a_verbal_cell(self):
+        self.assertEqual(cell_index("First", "Pl", rows=VERBAL_PERSONS), 8)
+        self.assertEqual(cell_tag(8, rows=VERBAL_PERSONS), ("First", "Pl"))
+
+    def test_other_names_for_the_rows_and_numbers(self):
+        """Huet's file names the cases and numbers its own way, in the same order."""
+        huet_cases = ("nom", "acc", "ins", "dat", "abl", "gen", "loc", "voc")
+        self.assertEqual(cell_index("voc", "du", rows=huet_cases, numbers=("sg", "du", "pl")), 22)
+
+    def test_every_cell_round_trips(self):
+        for rows in (NOMINAL_CASES, VERBAL_PERSONS):
+            for index in range(len(rows) * len(NUMBERS)):
+                with self.subTest(rows=rows[0], index=index):
+                    self.assertEqual(cell_index(*cell_tag(index, rows=rows), rows=rows), index)
+
+    def test_tags_for_names_the_same_cells(self):
+        forms = [word for word, _ in PRESENT_BHU]
+        for index, word in enumerate(forms):
+            self.assertEqual(tags_for(forms, word, rows=VERBAL_PERSONS), [cell_tag(index, rows=VERBAL_PERSONS)])
 
 
 @unittest.skipUnless(get_database_path().exists(), "lexicon database is not installed")

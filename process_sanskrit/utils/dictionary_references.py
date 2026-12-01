@@ -150,8 +150,10 @@ def _reset_reference_state() -> None:
     _lookup_for_path.cache_clear()
     _stubs_for_path.cache_clear()
     ## what lemma mode keeps per database engine: `CompoundVerbIndex`,
-    ## `CompoundForms`, `PieceLemmas` and `LemmaLexicon`'s members; the last two
-    ## read these references, which follow the configured database path
+    ## `CompoundForms`, `PieceLemmas` and `LemmaLexicon`'s members (the last two
+    ## read these references, which follow the configured database path), and
+    ## `HeritageLookup`'s tables: whether the database has them, the participle
+    ## links, the hit forms
     EngineCache.clear_all()
     reset_database_path_cache()
 

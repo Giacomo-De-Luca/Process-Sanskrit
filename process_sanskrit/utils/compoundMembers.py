@@ -385,8 +385,8 @@ class CompoundForms:
 
         The splitter hands the piece over in pausa (`mano` as `manaḥ`), so the
         target must be a lemma of one of `pausa_readings(member)`: `manaḥ` gives
-        `manas`, but a split `ātma` is indexed as `ātma`, never `ātman`, and so
-        keeps its spelling.
+        `manas`, but a split `aṣṭā` is never indexed as `aṣṭan`, and so keeps its
+        spelling (`ātma` did too, until the Heritage tables read it as `ātman`).
         """
         target = self.target(member)
         if target is None:

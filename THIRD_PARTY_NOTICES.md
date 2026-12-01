@@ -7,7 +7,7 @@ Process-Sanskrit native Python extension. It contains the declared
 license expression and complete license/notice source files shipped by
 each selected crate.
 
-Cargo.lock SHA-256: `71832bdad017a90c40bf5ad49394788cb91f25958d210ca2b956ea7716ba37b9`
+Cargo.lock SHA-256: `5f733f387d22f4fe7bf4158ab8ef702137a8f222d3d51e51215dd34519596d5e`
 
 ## Scope and regeneration
 

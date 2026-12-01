@@ -31,13 +31,14 @@ The output goes to `build/compound-members/`, which is not committed:
 - `analyses.jsonl` stores the library analyses, so a rerun analyses only new words;
 - `run.log` is the progress log, if you redirect it there.
 
-The store's first line records the library version, `ANALYSIS_ALGORITHM_VERSION`
+The store's first line records the store format (2 since 2026-12-01, when parts
+gained their fixed members), the library version, `ANALYSIS_ALGORITHM_VERSION`
 and the database file. A store written under another of these is discarded, and
 a word whose analysis failed is analysed again. A change to lemma mode that
 alters the analyses changes none of these, so it must bump the library version
 (as 1.8.0 did), or the old analyses hide it; while you edit under one version,
-delete the store. Members are filled in after the analysis and never stored, so
-a change to members alone needs neither. A run takes about four minutes on 8
+delete the store. A variant's members are filled in after the analysis and
+never stored, so a change to members alone needs neither. A run takes about four minutes on 8
 workers, or about two when the store is current.
 
 The tests are the package [`tests/compound_members/`](../../tests/compound_members/README.md):
@@ -84,8 +85,14 @@ The evaluation uses three measures:
 
 Each variant's members are filled in after the analysis, not by running
 lemma mode once per variant. `AnalysedPart.member_lemma` records the lemma
-whose members lemma mode would attach to a part. This is exact because
-members are attached in one place (`LemmaBuilder._part`) and never read back.
+whose compound members (`LemmaLexicon.members`, through `LemmaBuilder._part`)
+lemma mode would attach to a part. Lemma mode attaches members two other ways,
+which no variant changes: the base and `tas` of an adverb in `-tas`
+(`suffix_members`, asked first in `_part`) and the base and suffix of a rebuilt
+`-tā`/`-tva` derivative (`from_resolution`). They are recorded as they come,
+in `AnalysedPart.fixed_members`, and every variant reads them (`MatchRule`,
+`RunningTextImpact`), so the evaluation measures what lemma mode ships. Members
+are never read back by the analysis, so this is exact;
 `tests/compound_members/test_analyses.py` checks it against
 `process(..., mode="lemmas")`.
 
@@ -115,7 +122,7 @@ It does not call `CompoundMembers` itself: `MemberVariant._members` and
 | `readings.py` | what the library does not ship: `MwReading` (the rule before 2026-11-22, with `WordHyphenRule` for point 3, ties for point 4 and affix gluing), `DictionaryFallback` (also its loose reading), `AlwaysRestoreRepair`, `LemmaForm` (also unguarded), `AffixProfiles` (the configuration's filter profiles); `MemberVariant` combines them and `VariantFactory` builds a variant from its spec |
 | `dcs.py` | `ConlluReader` → `Sentence` / `Token` / `Segment`; `GoldWord`; `DcsEvidence` and `HeadwordEvidence` (whole and split occurrences of wanted headwords) |
 | `joiner.py` | `SandhiJoiner`: the vendored Python splitter's joining rules in IAST, with which `DcsEvidence` and `MemberScorer` join DCS segments (`tad` + `jātīya` → `tajjātīya`); one per process, about 200 MB, and only the evaluation loads it |
-| `analyses.py` | `LibraryAnalyses`: lemma-mode analyses with members left open (`RecordingLexicon`), stored as JSON lines and computed in worker processes with the analysis cache off |
+| `analyses.py` | `LibraryAnalyses`: lemma-mode analyses with the variant's members left open (`RecordingLexicon`) and the fixed ones recorded (`AnalysedPart.fixed_members`), stored as JSON lines and computed in worker processes with the analysis cache off |
 | `scoring.py` | `MatchRule`, `MemberScorer`, `CaseBook`, `RetrievalSimulation`, `RunningTextImpact` |
 | `evaluation.py` | `EvaluationConfiguration`, `Resources` (the shared library objects and bulk tables), `CompoundMemberEvaluation` (the run), `EvaluationSummary` (Markdown) |
 

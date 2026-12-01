@@ -51,7 +51,18 @@ log = logging.getLogger(__name__)
 SCHEMA_VERSION = 1
 # Bump this whenever a change can alter a split or morphology result. The
 # signature is part of the cache key, and superseded rows are evicted on open.
-ANALYSIS_ALGORITHM_VERSION = "hybrid-morphology-v13"
+ANALYSIS_ALGORITHM_VERSION = "hybrid-morphology-v16"
+# v16 is the second Huet handoff (documentation/lemma-repairs-handoff.md): the
+# retry guard holds back a Heritage reading only for a spelling a later step
+# tries, so a split token reads Huet (R0); the augment after a preverb in -ā
+# (R1); a final -ḥ read as -s/-r for an indeclinable, outside the scanner's cut
+# choice (R2); the masculine strong forms of -an stems (R8).  The lemma-mode
+# repairs of the same handoff (R3, R4, R5, R7) change nothing cached.
+# v15 reads Huet's morphology (the heritage_* tables) where the current forms
+# tables miss a word: verb forms and indeclinables on the split path, which the
+# cached morphology stores; see documentation/heritage-morphology.md.  v14 was
+# taken by the split-ranker trial merge (documentation/known-errors.md,
+# section 6), so no row computed there can answer for this.
 # v13 reads a split token's final -āv as -au (samādhāv -> samādhau -> samādhi);
 # see documentation/final-av.md.
 # v12 is v11 without the split ranker and splitter input corrections (v8, v10),

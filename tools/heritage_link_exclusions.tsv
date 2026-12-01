@@ -1,0 +1,7 @@
+# Participle stems (by lemma) that must not be linked to a root, reviewed by hand: a pronoun or indeclinable homograph unrelated to the root (documentation/heritage-morphology.md).
+lemma	note
+yat	the pronoun yat (of yad) and the verb yat "strive"; a search for i must not hit every relative clause
+uta	the particle uta "and, or"; Huet links the participle uta to vā "weave"
+camat	the sound word camat (camatkāra); Huet links it to cam "sip"
+caṭat	the sound word caṭat; Huet links it to caṭ
+janat	the ritual exclamation janat; Huet links it to jan "be born"

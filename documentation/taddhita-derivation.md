@@ -171,6 +171,45 @@ deriver — `vidvat` is attested, so the guard fires — but nothing downstream 
 supplies the participle reading, and the splitter still returns `['vid', 'vata']`.
 A pre-existing splitter limitation, untouched by this change.
 
+## The masculine strong forms of `-an` stems
+
+A second deriver shares the machinery (2026-11-30, `hybrid-morphology-v16`,
+[lemma-repairs-handoff.md](lemma-repairs-handoff.md), R8). The forms table has
+767 `-an` stems with the neuter paradigm `n_an` only, so the masculine strong
+forms of `mahātman` (`mahātmā`, `mahātmānam`, `mahātmānau`, `mahātmānaḥ`) were
+no rows, and the scanner cut `mahātmā` into `maha` + `atma`
+([known-errors.md](known-errors.md), section 1).
+
+- **The shared base.** `ExemplarDeriver` (`functions/exemplarDerivation.py`)
+  reads an exemplar row's endings once per lexicon identity and key, raises
+  the same two fatal errors, and holds `EndingSet` and `DerivedForm`.
+  `TaddhitaDeriver` is a subclass keyed by suffix; its behaviour and its pinned
+  internals (`_paradigms`, `_ending_set`, `_lexicon_identity`) are unchanged,
+  and `taddhitaDerivation` still exports both data classes.
+- **`AnStemDeriver`** (`functions/anStemDerivation.py`, `an_stem_deriver`).
+  The exemplar is `ātman` / `m_an`, cut after `ātm`. The licensing endings are
+  those of the strong cells, where a masculine `-an` stem differs from the
+  neuter: `ā`, `ānam`, `ānau`, `ānaḥ`. A word ending in one is read as the
+  stem when the forms table has it as `n_an` with no `m_an` of the same lemma,
+  and the stored neuter's oblique cells (instrumental to locative) equal the
+  stem plus the exemplar's endings, cell for cell. The stem is found through
+  the instrumental singular, an indexed form both genders share, so the 693
+  stems stored hyphenated (`a-bhṛtyātman`) are found too. The oblique test
+  keeps out the stems whose masculine is not built like `ātman`'s:
+  syncopating ones (`nāman`, `nāmnā`; `yuvan`, `yuvnā`) and those with a
+  retroflex `ṇ` (`brahman`, every `-karman`). 169 of the 767 stems are read.
+- **The form has no suffix of its own**, so it has no members of its own:
+  lemma mode reads the stem's (`mahātman`: `mahā`, `tman`, the cut of section
+  2 of known-errors.md). It is glossed by the stem.
+- **Order.** It runs in `WordCascade.resolve` right after the `-tā`/`-tva`
+  deriver, as last, so an attested word never reaches it: `ātmā` is a row of
+  the masculine `ātman`.
+
+`yuvānam` and `yūnaḥ` come from Huet in lemma mode (`yuvan`); `yuvan` is
+syncopated (`yuvnā`), so the deriver does not read them, and in `roots` mode
+they stay wrong (`yuvā`|`yuṣmad` + `am`, `yu`): Huet's nominal readings are
+lemma mode's. `yuvā` is a hit under another reading and stays. Pinned by `AnMasculineTests` in `tests/test_lemma_repairs.py`.
+
 ## A pre-existing bug this routes around
 
 `dict_search` (`functions/dictionaryLookup.py`) has a latent bug: for a *list*

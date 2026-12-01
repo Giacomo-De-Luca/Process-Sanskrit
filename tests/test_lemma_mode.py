@@ -36,6 +36,7 @@ from process_sanskrit.utils.databaseSetup import session_scope
 from process_sanskrit.utils.lexicalResources import SANSKRIT_PREFIXES
 from process_sanskrit.utils.resourcePaths import get_database_path
 from tests.datasets.yogaSutra import ys
+from tests.heritage_fixtures import NEEDS_TABLES, WITHOUT_TABLES
 
 
 def lemmas(text, **options):
@@ -84,7 +85,15 @@ class AlternativesAndPartsTests(unittest.TestCase):
         self.assertEqual(parts("samādhiḥ"), [("samādhiḥ", ["samādhi", "samādhiḥ"])])
 
     def test_dictionary_only_word(self):
+        self.assertEqual(parts("tanni"), [("tanni", ["tanni"])])
+
+    @WITHOUT_TABLES
+    def test_an_absolutive_is_a_dictionary_word_without_heritage(self):
         self.assertEqual(parts("gatvā"), [("gatvā", ["gatvā"])])
+
+    @NEEDS_TABLES
+    def test_an_absolutive_reaches_its_root_with_heritage(self):
+        self.assertEqual(parts("gatvā"), [("gatvā", ["gam", "gatvā"])])
 
     def test_derived_abstract_noun(self):
         self.assertEqual(parts("niṣyandatā"), [("niṣyandatā", ["niṣyandatā"])])
@@ -152,8 +161,19 @@ class PreverbTests(unittest.TestCase):
     def test_whole_word_only_the_pali_dictionary_has_does_not_win(self):
         """Neither directly nor through the noun re-join."""
         self.assertEqual(parts("upagacchati"), [("upa", ["upa"]), ("gacchati", ["gam", "upagam"])])
+
+    @WITHOUT_TABLES
+    def test_anubuddha_without_heritage(self):
         self.assertEqual(
             parts("anubuddha"), [("anu", ["anu"]), ("buddha", ["buddha", "anubuddha"])]
+        )
+
+    @NEEDS_TABLES
+    def test_anubuddha_with_heritage_gains_the_root_of_the_participle(self):
+        """Huet files `buddha` as the participle of `budh`."""
+        self.assertEqual(
+            parts("anubuddha"),
+            [("anu", ["anu"]), ("buddha", ["buddha", "budh", "anubuddha", "anubudh"])],
         )
 
     def test_whole_word_in_monier_williams_wins_over_the_split(self):
@@ -162,8 +182,23 @@ class PreverbTests(unittest.TestCase):
 
     def test_attested_prefixed_noun_is_rejoined_under_its_outer_prefix(self):
         self.assertEqual(
+            parts("abhisaṃbodhiḥ"),
+            [("abhi", ["abhi"]), ("sambodhiḥ", ["sambodhi", "abhisambodhi"])],
+        )
+
+    @WITHOUT_TABLES
+    def test_pratisamvedana_is_rejoined_in_the_sam_spelling_without_heritage(self):
+        self.assertEqual(
             parts("pratisaṃvedanā"),
             [("prati", ["prati"]), ("samvedanā", ["saṃvedana", "pratisaṃvedana"])],
+        )
+
+    @NEEDS_TABLES
+    def test_pratisamvedana_keeps_the_texts_spelling_with_heritage(self):
+        """Huet reads `saṃvedanā` as written, so the form is the text's; the lemmas are the same."""
+        self.assertEqual(
+            parts("pratisaṃvedanā"),
+            [("prati", ["prati"]), ("saṃvedanā", ["saṃvedana", "pratisaṃvedana"])],
         )
 
     def test_unattested_prefixed_noun_stays_split(self):
@@ -248,7 +283,18 @@ class JoinedPreverbKeyTests(unittest.TestCase):
     """
 
     def test_preverb_cut_off_by_the_splitter_and_left_on_its_own(self):
+        self.assertEqual(
+            parts("samdhūpayet"),
+            [("sam", ["sam"]), ("dhūpaye", ["dhūpi", "saṃdhūpi"]), ("at", ["at", "ad"])],
+        )
+
+    @WITHOUT_TABLES
+    def test_samarcayet_without_heritage(self):
         self.assertEqual(parts("samarcayet"), [("sam", ["sam"]), ("arc", ["arc", "samarc"])])
+
+    @NEEDS_TABLES
+    def test_samarcayet_with_heritage_is_resolved_by_the_prefix_stripper(self):
+        self.assertEqual(parts("samarcayet"), [("sam", ["sam"]), ("arcayet", ["ṛc", "samṛc"])])
 
     def test_every_lemma_of_the_stem_gets_a_key(self):
         self.assertEqual(
@@ -274,10 +320,24 @@ class JoinedPreverbKeyTests(unittest.TestCase):
             [("tat", ["tad"]), ("vi", ["vi"]), ("ava", ["ava"]), ("harati", ["hṛ", "vyavahṛ"])],
         )
         self.assertEqual(
+            parts("upasamdhūpayet"),
+            [("upa", ["upa"]), ("sam", ["sam"]), ("dhūpaye", ["dhūpi", "upasaṃdhūpi"]), ("at", ["at", "ad"])],
+        )
+        self.assertEqual(parts("cāpyupasaṃharati")[-1], ("harati", ["hṛ", "upasaṃhṛ"]))
+
+    @WITHOUT_TABLES
+    def test_upasamarcayet_without_heritage(self):
+        self.assertEqual(
             parts("upasamarcayet"),
             [("upa", ["upa"]), ("sam", ["sam"]), ("arc", ["arc", "upasamarc"])],
         )
-        self.assertEqual(parts("cāpyupasaṃharati")[-1], ("harati", ["hṛ", "upasaṃhṛ"]))
+
+    @NEEDS_TABLES
+    def test_upasamarcayet_with_heritage(self):
+        self.assertEqual(
+            parts("upasamarcayet"),
+            [("upa", ["upa"]), ("sam", ["sam"]), ("arcayet", ["ṛc", "upasamṛc"])],
+        )
 
     def test_the_particle_api_is_tied_to_nothing(self):
         """In every held-out token where it was keyed, `api` was a word of its own."""
@@ -367,9 +427,19 @@ class UnknownWordTests(unittest.TestCase):
                 self.assertEqual(parts(word, input_scheme="IAST"), [(word, [])])
 
     def test_unknown_verb_keeps_the_stem_the_scanner_found(self):
+        """`vīṇayet` reaches the scanner, whose first piece is kept even as junk."""
+        self.assertEqual(parts("vīṇayet")[0], ("vī", ["vi"]))
+
+    @WITHOUT_TABLES
+    def test_absolutive_and_causative_keep_the_scanner_stem_without_heritage(self):
         """A junk tail costs an index little; losing `śrut` or `bhāvaya` costs more."""
         self.assertEqual([lemma for _, lemma in parts("śrutvā")][0], ["śrut"])
         self.assertEqual([lemma for _, lemma in parts("bhāvayet")][0], ["bhāvaya"])
+
+    @NEEDS_TABLES
+    def test_absolutive_and_causative_reach_their_root_with_heritage(self):
+        self.assertEqual(parts("śrutvā"), [("śrutvā", ["śru"])])
+        self.assertEqual(parts("bhāvayet"), [("bhāvayet", ["bhū"])])
 
     def test_no_word_ever_comes_back_without_a_part(self):
         for word in ("xyzabc", "ḍḍḍḍ", "zzkrm"):

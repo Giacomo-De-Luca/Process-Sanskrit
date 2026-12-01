@@ -255,6 +255,16 @@ processBYT5('śrutam āgamavijñānaṃ tat sāmānyaviṣayam')
 
 **CLS inflect** for the inflection tables: [https://github.com/sanskrit-lexicon/csl-inflect](https://github.com/sanskrit-lexicon/csl-inflect)
 
+<!-- DRAFT: the licence wording below is the owner's to approve -->
+**The Sanskrit Heritage morphology** of Gérard Huet, for the forms the inflection
+tables lack (participles, irregular stems, absolutives, infinitives, adverbs in
+`-tas`): the morphology of the Sanskrit Heritage Dictionary 3.84 (2026-09-30),
+© Gérard Huet 1994-2026, distributed under the Lesser General Public Licence for
+Linguistic Resources (LGPLLR), from
+[https://sanskrit.uohyd.ac.in/SKT/xml.html](https://sanskrit.uohyd.ac.in/SKT/xml.html).
+It is imported into the `heritage_*` tables of the database, which remain under
+its terms. See [documentation/heritage-morphology.md](documentation/heritage-morphology.md).
+
 The **Sanskrit Parser** library by Karthik Madathil handles part of the Sandhi Splitting: [https://github.com/kmadathil/sanskrit_parser](https://github.com/kmadathil/sanskrit_parser)
 
 Since v1.5 a reduced, split-only copy of it is vendored under

@@ -1,5 +1,10 @@
 # Huet inflection merge assessment
 
+**Implemented (2026-11-30):** the official XML is imported into `heritage_*`
+tables and read where the current tables miss a word; see
+[heritage-morphology.md](heritage-morphology.md). This document is the
+assessment that preceded it.
+
 ## Conclusion
 
 A merge is technically feasible and worthwhile, especially for verbs, but the

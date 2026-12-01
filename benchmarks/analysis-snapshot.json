@@ -1,0 +1,286 @@
+{
+  "schema_version": 1,
+  "description": "Before/after snapshots of process() in four modes over a fixed input list, and their diff (documentation/heritage-morphology.md, 'Measurements'). Run from the repository root: `uv run python scripts/analysis_snapshot.py <name>`, where <name> is a run or a diff below. A run sets PROCESS_SANSKRIT_DB_PATH from its `database` (null: the packaged database) and the cache path below before the library is imported, and calls process() with cached=False.",
+  "inputs": {
+    "yoga_sutra": {
+      "module": "tests.datasets.yogaSutra",
+      "attribute": "ys"
+    },
+    "verbs": [
+      "upagacchati",
+      "anugacchati",
+      "saṃgacchati",
+      "udgacchati",
+      "nirgacchati",
+      "āgacchati",
+      "samāgacchati",
+      "pratyāgacchati",
+      "pratipadyate",
+      "vyavaharati",
+      "adhīte",
+      "upaiti",
+      "praṇamati",
+      "niṣīdati",
+      "abhyasyati",
+      "pratyeti",
+      "anveti",
+      "paryeti",
+      "vyākaroti",
+      "saṃskaroti",
+      "uttiṣṭhati",
+      "avatiṣṭhate",
+      "pratiṣṭhate",
+      "upadiśyate",
+      "anubhavati",
+      "abhibhavati",
+      "sambhavati",
+      "vijānāti",
+      "anujānāti",
+      "parityajati",
+      "nivartate",
+      "pravartate",
+      "vinivartate",
+      "upalabhate",
+      "viharati",
+      "saṃharati",
+      "pratyāharati",
+      "udāharati",
+      "upasaṃharati",
+      "adhigacchati",
+      "avagacchati",
+      "atikrāmati",
+      "nirdiśati",
+      "upāsate",
+      "apekṣate",
+      "upekṣate",
+      "samīkṣate",
+      "abhidhīyate",
+      "vidhīyate",
+      "ādatte",
+      "pradadāti",
+      "utpadyate",
+      "niṣpadyate",
+      "sampadyate",
+      "gacchati",
+      "gacchanti",
+      "agacchat",
+      "gacchet",
+      "gacchatu",
+      "gamiṣyati",
+      "jagāma",
+      "agamat",
+      "gamyate",
+      "gamayati",
+      "gata",
+      "gatavat",
+      "gacchan",
+      "gantavya",
+      "gatvā",
+      "gantum",
+      "karoti",
+      "kurvanti",
+      "akarot",
+      "kuryāt",
+      "karotu",
+      "kariṣyati",
+      "cakāra",
+      "akārṣīt",
+      "kriyate",
+      "kārayati",
+      "kṛta",
+      "kṛtavat",
+      "kurvan",
+      "kartavya",
+      "kṛtvā",
+      "kartum",
+      "bhavati",
+      "bhavanti",
+      "abhavat",
+      "bhavet",
+      "bhavatu",
+      "bhaviṣyati",
+      "babhūva",
+      "abhūt",
+      "bhūyate",
+      "bhāvayati",
+      "bhūta",
+      "bhūtavat",
+      "bhavan",
+      "bhavitavya",
+      "bhūtvā",
+      "bhavitum",
+      "paśyati",
+      "paśyanti",
+      "apaśyat",
+      "paśyet",
+      "paśyatu",
+      "drakṣyati",
+      "dadarśa",
+      "adrākṣīt",
+      "dṛśyate",
+      "darśayati",
+      "dṛṣṭa",
+      "dṛṣṭavat",
+      "paśyan",
+      "draṣṭavya",
+      "dṛṣṭvā",
+      "draṣṭum"
+    ],
+    "held_out": {
+      "git_ref": "split-ranker",
+      "paths": [
+        "tests/datasets/split_gold/wsmp_dev.json",
+        "tests/datasets/split_gold/dcs_heldout.json",
+        "tests/datasets/split_gold/dcs_sastra.json"
+      ],
+      "field": "text"
+    },
+    "benchmark_compounds": "tests/datasets/sanskrit_compounds_benchmark.json",
+    "cases": "benchmarks/lemma-search-cases.json"
+  },
+  "modes": [
+    "roots",
+    "parts",
+    "detailed",
+    "lemmas"
+  ],
+  "cache_path": "build/heritage/analysis-cache.sqlite",
+  "runs": {
+    "baseline": {
+      "database": null,
+      "output": "build/heritage/snapshots/baseline.json",
+      "note": "1.8.0 code on the packaged database"
+    },
+    "lookup": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/lookup.json",
+      "note": "the Heritage read on a miss and is_verbal_entry (Order of work, step 5)"
+    },
+    "lemma": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/lemma.json",
+      "note": "the lemma-mode additions on top (step 6)"
+    },
+    "scanner-on": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/scanner-on.json",
+      "note": "measurement of trap 2: the lookup with Heritage readings also in the fallback scanner's cut choice (root_compounds(heritage_cuts=True)); taken before the argument existed, by the code then in the tree"
+    },
+    "every-mode": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/every-mode.json",
+      "note": "measurement of trap 3: the lookup with nominal and participle readings in every mode (HeritageLookup.for_older_modes not applied); taken by the code then in the tree"
+    },
+    "tree-without-heritage": {
+      "database": null,
+      "output": "build/heritage/snapshots/tree-without-heritage.json",
+      "note": "the working tree on the packaged database (no Heritage tables): isolates changes made in the tree outside the Heritage tables from those the tables make"
+    },
+    "repairs-start": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/repairs-start.json",
+      "note": "documentation/lemma-repairs-handoff.md: the tree as handoff 1 left it, before any repair"
+    },
+    "repairs-r0": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/repairs-r0.json",
+      "note": "lemma-repairs-handoff.md: after R0 (the retry guard, the lexeme class) on the rebuilt copy"
+    },
+    "repairs-lemma": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/repairs-lemma.json",
+      "note": "lemma-repairs-handoff.md: after the lemma-mode repairs R5, R6, R3, R4, R7"
+    },
+    "repairs-all": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/repairs-all.json",
+      "note": "lemma-repairs-handoff.md: after R2, R1, R8 (every mode, hybrid-morphology-v16)"
+    },
+    "repairs-fix": {
+      "database": "build/heritage/SQliteDB.sqlite",
+      "output": "build/heritage/snapshots/repairs-fix.json",
+      "note": "lemma-repairs-handoff.md, fix round 2026-12-01: R1 narrowed (A), the hyphen keys (B1), the hit classes kept out of heritage=False (B2), and the 24 root renames of the rebuilt tables (E)"
+    }
+  },
+  "diffs": {
+    "diff-lookup": {
+      "before": "baseline",
+      "after": "lookup",
+      "report": "build/heritage/snapshots/diff-lookup.json",
+      "summary": "build/heritage/snapshots/diff-lookup.md"
+    },
+    "diff-lemma": {
+      "before": "baseline",
+      "after": "lemma",
+      "report": "build/heritage/snapshots/diff-lemma.json",
+      "summary": "build/heritage/snapshots/diff-lemma.md"
+    },
+    "diff-lookup-lemma": {
+      "before": "lookup",
+      "after": "lemma",
+      "report": "build/heritage/snapshots/diff-lookup-lemma.json",
+      "summary": "build/heritage/snapshots/diff-lookup-lemma.md"
+    },
+    "diff-scanner-on": {
+      "before": "baseline",
+      "after": "scanner-on",
+      "report": "build/heritage/snapshots/diff-scanner-on.json",
+      "summary": "build/heritage/snapshots/diff-scanner-on.md"
+    },
+    "diff-every-mode": {
+      "before": "baseline",
+      "after": "every-mode",
+      "report": "build/heritage/snapshots/diff-every-mode.json",
+      "summary": "build/heritage/snapshots/diff-every-mode.md"
+    },
+    "diff-tree": {
+      "before": "baseline",
+      "after": "tree-without-heritage",
+      "report": "build/heritage/snapshots/diff-tree.json",
+      "summary": "build/heritage/snapshots/diff-tree.md"
+    },
+    "diff-tree-lookup": {
+      "before": "tree-without-heritage",
+      "after": "lookup",
+      "report": "build/heritage/snapshots/diff-tree-lookup.json",
+      "summary": "build/heritage/snapshots/diff-tree-lookup.md"
+    },
+    "diff-tree-lemma": {
+      "before": "tree-without-heritage",
+      "after": "lemma",
+      "report": "build/heritage/snapshots/diff-tree-lemma.json",
+      "summary": "build/heritage/snapshots/diff-tree-lemma.md"
+    },
+    "diff-repairs-start": {
+      "before": "lemma",
+      "after": "repairs-start",
+      "report": "build/heritage/snapshots/diff-repairs-start.json",
+      "summary": "build/heritage/snapshots/diff-repairs-start.md"
+    },
+    "diff-r0": {
+      "before": "repairs-start",
+      "after": "repairs-r0",
+      "report": "build/heritage/snapshots/diff-r0.json",
+      "summary": "build/heritage/snapshots/diff-r0.md"
+    },
+    "diff-repairs-lemma": {
+      "before": "repairs-r0",
+      "after": "repairs-lemma",
+      "report": "build/heritage/snapshots/diff-repairs-lemma.json",
+      "summary": "build/heritage/snapshots/diff-repairs-lemma.md"
+    },
+    "diff-repairs-all": {
+      "before": "repairs-lemma",
+      "after": "repairs-all",
+      "report": "build/heritage/snapshots/diff-repairs-all.json",
+      "summary": "build/heritage/snapshots/diff-repairs-all.md"
+    },
+    "diff-repairs-fix": {
+      "before": "repairs-all",
+      "after": "repairs-fix",
+      "report": "build/heritage/snapshots/diff-repairs-fix.json",
+      "summary": "build/heritage/snapshots/diff-repairs-fix.md"
+    }
+  },
+  "examples_per_class": 12
+}

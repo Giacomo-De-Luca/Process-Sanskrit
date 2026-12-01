@@ -185,6 +185,98 @@ ordering problem already recorded for `adhimātratvāt` in
 `niṣ` is handled nowhere, on purpose: it is `nis` only before `k`, `kh`, `p`,
 `ph`, `ṭ`, and otherwise `ni` plus a root in `s-` (`niṣīdati`).
 
+## The augment after a preverb in `-ā`
+
+`ā` + `agacchat` ("he came") is written `āgacchat`: the augment `a-` of the
+imperfect, the aorist and the conditional merges with the `ā` of the preverb,
+and the stripper found `ā` + `gacchat`, the participle, or nothing at all
+(`ādatta`, `āsthāt`, `ānayat`, `samānayat`). Since 2026-11-30
+(`hybrid-morphology-v16`, [lemma-repairs-handoff.md](lemma-repairs-handoff.md),
+R1), every mode:
+
+- **In the prefix loop**, after a preverb in `-ā` (`ā`, `parā`:
+  `_AUGMENT_PREVERBS`), `a` + the remainder is tried first, read as a word with
+  its retries and no preverb stripped (`_augmented_verb`), and kept only for
+  its augmented finite entries (`is_augmented_verb`, `utils/paradigm.py`: the
+  type codes `ipf-*`, `aor-*`, `con-*` through `type_map`). `āgacchat` → `ā` +
+  `agacchat` (`gam`), `parājayat` → `parā` + `ajayat` (`ji`), and through the
+  outer preverb's own strip `samāgacchat` → `sam` + `ā` + `agacchat`.
+- **A remainder that is a finite verb as written keeps that reading**; the
+  augment is not tried. `āyāti` is `ā` + `yāti` (`yā`): `ayāti` is also the
+  aorist passive of `yat`, and without this the commonest reading was lost in
+  every mode. The same keeps the imperative `āgacchata`. This narrowing was a
+  departure from the brief; **the owner accepted it** (2026-12-01).
+- **A whole word only Huet reads, and only as a participle or verb form,
+  gives way** (`_heritage_only`: the current tables have no reading of it;
+  `_augment_may_answer`: every Heritage reading of it is a participle or verb
+  form, `HeritageLookup.is_verb_or_participle`): the augmented analysis is
+  asked first, through outer preverbs (`_augmented_analysis`), and wins.
+  `ānayat` is `ā` + `anayat` (`nī`), not Huet's participle `ānayat` or
+  causative of `an`; `samānayat` is `sam` + `ā` + `anayat`. In lemma mode
+  Huet's whole-word entries follow the verb's, so their lemmas stay on the
+  stem part (`nī`, `ānayat`, `an`). A word of the current tables keeps its
+  reading: `ādatta`, a noun of the forms table, is not split.
+- **A noun or an indeclinable Huet reads stays whole** (the owner's narrower
+  rule, 2026-12-01): `āśiṣaḥ` and `āśiṣam` are `āśis`, not `ā` + the aorist of
+  `śās`; `ākhyam` and `ākhyān` are `ākhyā`; `āditaḥ` is `āditas` (beside the
+  participle `ādita`: one reading that is neither is enough). The rule holds
+  in the prefix loop too, so the older modes, which are returned no nominal
+  Huet reading, do not fall to the augment either: there the word is read as
+  before R1. It costs `āsthāt`, Huet's noun `āsthā` (the ablative), which is
+  now that noun in lemma mode and `ā` + `stha` in `roots` mode, as before R1.
+- **Not in the scanner's cut choice** (`heritage=False`): Huet is not read
+  there, so no Heritage reading can keep the augment out, and the prefix-loop
+  rule applies as for any word of the current tables (`āsthāt` → `ā` +
+  `sthā`). No snapshot input changed its cut through it, only the reading of
+  a piece. The final `-ḥ` retry of the same handoff (R2) is kept out of the
+  cut choice, where it did change a cut
+  ([heritage-morphology.md](heritage-morphology.md)); the owner accepted that
+  and R2's leaving `duḥ` unresolved.
+
+**Where the two compete** (the 2,966 snapshot inputs of
+[heritage-morphology.md](heritage-morphology.md), lemma and `roots` mode): 8
+whole words. Right: `ānayat`, `āsthāt`; better than Huet's junk: `ājuṣaḥ`
+(`juṣ` for `ājivas`); junk either way: `ākhyam`, `ākhyān`, `āvayan`; wrong:
+`āśiṣam`, `āśiṣaḥ` (`śās` for `āśis`, which lemma mode keeps). In running
+text these are compound tokens the splitter cut (`ṛṣabhākhyam`,
+`kleśākhyānacalān`, `eṣāmāśiṣaḥ`), and under the first rule they cost lemma
+mode three exact held-out tokens (897 → 894). The prefix loop's augment beat
+the remainder as written 17 times: the participles and nouns the case file
+needs (`gacchat`, `bhavat`, `harat`, `patat`, `sthāt` …) and junk cuts of
+split tokens (`kṣaram`, `phalam`, `rajaḥ`).
+
+**The narrower rule, measured** (snapshot `repairs-fix` against `repairs-all`,
+[lemma-repairs-handoff.md](lemma-repairs-handoff.md), "Fix round"): 7 inputs
+change in lemma mode and 6 in `roots`, `parts` and detailed output, all of
+them nouns Huet reads. `āśiṣaḥ`/`āśiṣam` in `cāśiṣo` (word and Yoga Sūtra
+line), `eṣāmāśiṣaḥ` and `kṛtāśiṣam` keep `āśis` in lemma mode and lose the
+wrong `śās` everywhere (`roots` mode is back to the scanner piece `āśi` it
+had before R1);
+`ṛṣabhākhyam` and `kleśākhyānacalān` lose the part `ā` and the junk `khyā`
+(`roots` mode now leaves the piece `ākhyam` unread: the cut choice, which
+reads no Huet, still cuts there through the augment, and the piece's own
+reading refuses it); `āsthāt` is `āsthā` (lemma mode) and `ā` + `stha`
+(`roots`), as before R1. Held-out segmentation: lemma mode 894 → 897 exact
+tokens (precision 0.7383 → 0.7401, recall 0.7426 → 0.7436), detailed 854 →
+853 (`eṣāmāśiṣaḥ`). The `augment` case group is 24 of 27.
+
+What the narrower rule leaves, because Huet reads these as participles or
+has no reading: `āvayan` in `prabhāvayañchālākān` (`ā` + `avayan`, `vā`, beside
+Huet's participle `āvayat`), `ājuṣaḥ` (`juṣ`, beside the participle `ājivas`),
+`ādita` in `āditastrīnanuvākānanuvācayet` (`ā` + the aorist `adita` of `dā`,
+beside the participle `ādita`), and `parākhye` in `śrīmatparākhye` (`parā` +
+`khyā` in `roots` mode: Huet has no reading, so the dictionary headword
+`parākhyā` the older modes found loses to the augment). See
+[known-errors.md](known-errors.md), section 7.
+
+**Not done.** `ādatta` (above). `abhyāgacchat` reaches lemma mode through the
+splitter, and the preverb table of `functions/inflect.py` has no `ā`; it is
+one of four preverb tables that disagree
+([unification-handoff.md](unification-handoff.md)), and was left alone.
+Pinned by `AugmentPredicateTests`, `AugmentTests` (with the cut choice) and
+`AugmentBeforeHuetTests` (with the nouns and the indeclinable the narrower
+rule keeps) in `tests/test_lemma_repairs.py`.
+
 ## Invariants to preserve
 
 - **Every strippable prefix must resolve to its own entry**, as written or

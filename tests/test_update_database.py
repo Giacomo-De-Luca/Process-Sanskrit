@@ -31,6 +31,7 @@ from unittest.mock import patch
 import requests
 
 from process_sanskrit.setup import updateDB
+from process_sanskrit.utils.heritageTables import HeritageSchema
 from process_sanskrit.utils.wordListBuilder import WordListBuilder
 
 
@@ -50,6 +51,27 @@ def _dictionary_table(
         f'INSERT INTO "{name}" VALUES (?, ?, ?, ?)',
         [(word, "", 0.0, "body") for word in headwords],
     )
+
+
+def _heritage_tables(connection: sqlite3.Connection, version) -> None:
+    """Empty Heritage tables stamped with an importer version."""
+    connection.executescript(HeritageSchema.DDL)
+    connection.execute(
+        "INSERT INTO heritage_metadata VALUES ('importer_version', ?)", (str(version),)
+    )
+
+
+def _lexicon_bytes(heritage_version=None) -> bytes:
+    """A minimal lexicon file, with Heritage tables of `heritage_version` if one is given."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "lexicon.sqlite"
+        connection = sqlite3.connect(path)
+        _dictionary_table(connection, "mw", ["word"])
+        if heritage_version is not None:
+            _heritage_tables(connection, heritage_version)
+        connection.commit()
+        connection.close()
+        return path.read_bytes()
 
 
 def _quiet_call(function, *args, **kwargs):
@@ -182,6 +204,55 @@ class AtomicDownloadTests(unittest.TestCase):
             self.assertEqual(self.install(), self.final_path)
         get.assert_not_called()
         self.assertEqual(self.final_path.read_bytes(), b"already installed")
+
+    def replace(self, response, verify) -> Path:
+        with patch("requests.get", return_value=response):
+            return _quiet_call(
+                updateDB.download_and_unzip,
+                str(self.target),
+                updateDB.ASSET_NAME,
+                updateDB.DOWNLOAD_URL,
+                replace=True,
+                verify=verify,
+            )
+
+    def test_a_stale_database_is_replaced_by_a_verified_download(self):
+        self.target.mkdir()
+        self.final_path.write_bytes(b"stale lexicon")
+        checked = []
+        response = _FakeResponse(self.chunks, content_length=len(self.archive))
+
+        self.assertEqual(self.replace(response, checked.append), self.final_path)
+
+        self.assertEqual(self.final_path.read_bytes(), self.payload)
+        self.assertEqual(len(checked), 1)
+        self.assertEqual(self.entries(), [updateDB.UNZIPPED_FILENAME])
+
+    def test_a_download_that_fails_verification_keeps_the_installed_database(self):
+        self.target.mkdir()
+        self.final_path.write_bytes(b"stale lexicon")
+        refused = updateDB.DatabaseUpdateError("no current Heritage tables")
+
+        def verify(staged):
+            raise refused
+
+        response = _FakeResponse(self.chunks, content_length=len(self.archive))
+        with self.assertRaises(updateDB.DatabaseUpdateError) as caught:
+            self.replace(response, verify)
+
+        self.assertIs(caught.exception, refused)
+        self.assertEqual(self.final_path.read_bytes(), b"stale lexicon")
+        self.assertEqual(self.entries(), [updateDB.UNZIPPED_FILENAME])
+
+    def test_the_heritage_check_refuses_a_download_without_current_tables(self):
+        staged = self.target / "staged.sqlite"
+        self.target.mkdir()
+        staged.write_bytes(_lexicon_bytes())
+        with self.assertRaises(updateDB.DatabaseUpdateError) as caught:
+            updateDB.require_current_heritage_tables(staged)
+        self.assertIn(updateDB.RELEASE_TAG, str(caught.exception))
+        staged.write_bytes(_lexicon_bytes(HeritageSchema.IMPORTER_VERSION))
+        updateDB.require_current_heritage_tables(staged)
 
     def test_an_interrupt_during_unpacking_leaves_nothing_behind(self):
         ## Ctrl-C is a BaseException: cleanup must not depend on ``except
@@ -465,6 +536,44 @@ class ExternalDatabaseUpdateTests(unittest.TestCase):
 
         self.assertEqual(stat.S_IMODE(self.database_path.stat().st_mode), 0o640)
 
+    def add_heritage_tables(self, version):
+        connection = sqlite3.connect(self.database_path)
+        _heritage_tables(connection, version)
+        connection.commit()
+        connection.close()
+
+    def test_a_configured_database_with_stale_heritage_tables_raises_with_the_remedy(self):
+        self.add_heritage_tables(HeritageSchema.IMPORTER_VERSION - 1)
+        with self.assertRaises(updateDB.DatabaseUpdateError) as caught:
+            self.run_configured_update()
+        message = str(caught.exception)
+        self.assertIn("build_heritage_morphology.py", message)
+        self.assertIn("PROCESS_SANSKRIT_DB_PATH", message)
+
+    def test_stale_heritage_tables_are_refused_before_the_index_is_rebuilt(self):
+        """The check comes first: a database the updater refuses is not copied and rebuilt for nothing."""
+        self.add_heritage_tables(HeritageSchema.IMPORTER_VERSION - 1)
+        before = self.database_path.read_bytes()
+        with patch.object(updateDB, "ensure_word_list_index") as ensure:
+            with self.assertRaises(updateDB.DatabaseUpdateError):
+                self.run_configured_update()
+        ensure.assert_not_called()
+        self.assertEqual(self.database_path.read_bytes(), before)
+
+    def test_the_stale_message_names_the_version_found(self):
+        older = HeritageSchema.IMPORTER_VERSION - 1
+        self.add_heritage_tables(older)
+        with self.assertRaises(updateDB.DatabaseUpdateError) as caught:
+            self.run_configured_update()
+        self.assertIn(f"importer version '{older}'", str(caught.exception))
+
+    def test_a_configured_database_with_current_heritage_tables_is_accepted(self):
+        self.add_heritage_tables(HeritageSchema.IMPORTER_VERSION)
+        self.assertEqual(self.run_configured_update(), self.database_path.resolve())
+        connection = sqlite3.connect(self.database_path)
+        self.addCleanup(connection.close)
+        self.assertTrue(HeritageSchema.is_current(connection))
+
     def test_external_repair_preserves_legacy_tables(self):
         connection = sqlite3.connect(self.database_path)
         connection.execute(
@@ -524,6 +633,100 @@ class PackagedUpdateTests(unittest.TestCase):
         self.assertEqual(asset_name, updateDB.ASSET_NAME)
         self.assertEqual(download_url, updateDB.DOWNLOAD_URL)
         ensure.assert_called_once_with(expected)
+
+    def run_update_of(self, database_path: Path, *, release_version, install=None):
+        """One `update_database()` on `database_path`, with the release carrying `release_version`.
+
+        `install`, when given, is the bytes the mocked download writes to the path.
+        """
+
+        def download(target_dir, asset_name, download_url, *, replace, verify):
+            if install is not None and (replace or not database_path.exists()):
+                database_path.write_bytes(install)
+            return database_path
+
+        with patch.dict(os.environ, {"PROCESS_SANSKRIT_DB_PATH": ""}), patch.object(
+            updateDB, "get_database_path", return_value=database_path
+        ), patch.object(
+            updateDB, "RELEASE_HERITAGE_IMPORTER_VERSION", release_version
+        ), patch.object(
+            updateDB, "download_and_unzip", side_effect=download
+        ) as downloaded, patch.object(updateDB, "ensure_word_list_index") as ensure:
+            output = io.StringIO()
+            with redirect_stdout(output), redirect_stderr(io.StringIO()):
+                updateDB.update_database()
+        return downloaded, ensure, output.getvalue()
+
+    def test_stale_heritage_tables_take_the_download_path_when_the_release_carries_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / updateDB.UNZIPPED_FILENAME
+            for version in (None, HeritageSchema.IMPORTER_VERSION - 1):
+                with self.subTest(version=version):
+                    path.write_bytes(_lexicon_bytes(version))
+                    download, _, _ = self.run_update_of(path, release_version=HeritageSchema.IMPORTER_VERSION)
+                    self.assertIs(download.call_args.kwargs["replace"], True)
+                    self.assertIs(download.call_args.kwargs["verify"], updateDB.require_current_heritage_tables)
+
+    def test_the_release_constants_agree_with_this_library(self):
+        """The release named by `RELEASE_TAG` carries the tables this library reads, or says it carries none."""
+        self.assertIn(updateDB.RELEASE_HERITAGE_IMPORTER_VERSION, (None, HeritageSchema.IMPORTER_VERSION))
+        self.assertEqual(updateDB.release_carries_current_heritage_tables(),
+                         updateDB.RELEASE_HERITAGE_IMPORTER_VERSION is not None)
+        self.assertIn(f"/releases/download/{updateDB.RELEASE_TAG}/{updateDB.ASSET_NAME}", updateDB.DOWNLOAD_URL)
+
+    def test_a_release_with_older_tables_is_described_as_such(self):
+        """A release whose tables are of another importer version does not "carry none"; nothing is downloaded."""
+        older = HeritageSchema.IMPORTER_VERSION - 1
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / updateDB.UNZIPPED_FILENAME
+            path.write_bytes(_lexicon_bytes(older))
+            download, ensure, output = self.run_update_of(path, release_version=older)
+            self.assertIs(download.call_args.kwargs["replace"], False)
+            self.assertIsNone(download.call_args.kwargs["verify"])
+            ensure.assert_called_once_with(path)
+            self.assertNotIn("carries none", output)
+            self.assertIn(f"release asset of {updateDB.RELEASE_TAG} carries Heritage tables of importer version {older}",
+                          output)
+            self.assertIn(f"has Heritage tables of importer version '{older}'", output)
+
+    def test_while_the_release_carries_none_nothing_is_downloaded_and_the_index_is_repaired(self):
+        """A release without Heritage tables (`None`): an existing install is kept, every run."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / updateDB.UNZIPPED_FILENAME
+            path.write_bytes(_lexicon_bytes())
+            for run in (1, 2):
+                with self.subTest(run=run):
+                    download, ensure, output = self.run_update_of(path, release_version=None)
+                    self.assertIs(download.call_args.kwargs["replace"], False)
+                    self.assertIsNone(download.call_args.kwargs["verify"])
+                    ensure.assert_called_once_with(path)
+                    self.assertIn("carries none", output)
+            self.assertEqual(path.read_bytes(), _lexicon_bytes())
+
+    def test_a_second_run_after_a_replacement_downloads_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / updateDB.UNZIPPED_FILENAME
+            path.write_bytes(_lexicon_bytes())
+            fresh = _lexicon_bytes(HeritageSchema.IMPORTER_VERSION)
+            first, _, _ = self.run_update_of(path, release_version=HeritageSchema.IMPORTER_VERSION, install=fresh)
+            self.assertIs(first.call_args.kwargs["replace"], True)
+            second, _, _ = self.run_update_of(path, release_version=HeritageSchema.IMPORTER_VERSION, install=fresh)
+            self.assertIs(second.call_args.kwargs["replace"], False)
+
+    def test_current_heritage_tables_are_not_downloaded_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / updateDB.UNZIPPED_FILENAME
+            path.write_bytes(_lexicon_bytes(HeritageSchema.IMPORTER_VERSION))
+            download, _, _ = self.run_update_of(path, release_version=HeritageSchema.IMPORTER_VERSION)
+            self.assertIs(download.call_args.kwargs["replace"], False)
+
+    def test_a_fresh_install_follows_the_same_rule(self):
+        """The download is checked for the tables exactly when the release is known to carry them."""
+        for version, verify in ((None, None), (HeritageSchema.IMPORTER_VERSION, updateDB.require_current_heritage_tables)):
+            with self.subTest(release_version=version), tempfile.TemporaryDirectory() as directory:
+                download, _, _ = self.run_update_of(Path(directory) / updateDB.UNZIPPED_FILENAME, release_version=version)
+                self.assertIs(download.call_args.kwargs["replace"], False)
+                self.assertIs(download.call_args.kwargs["verify"], verify)
 
     def test_a_failed_download_raises_before_the_index_is_checked(self):
         failure = updateDB.DatabaseUpdateError("simulated download failure")

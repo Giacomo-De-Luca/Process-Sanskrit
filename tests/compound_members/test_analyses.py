@@ -16,8 +16,11 @@ class RecordedAnalysisTests(unittest.TestCase):
     gives exactly what lemma mode gives: the premise of scoring every variant on
     one analysis."""
 
+    ## `pratiprasavatvena` (a rebuilt derivative) and, with the Heritage tables,
+    ## `yogataḥ` (an adverb in -tas) carry members that are no variant's
     WORDS = ("ālayavijñānam", "tajjātīyena", "svarūpam", "mahātmanā", "sukham", "upagacchati",
-             "cittavṛttinirodhaḥ", "mahārathaḥ", "rājaputrāḥ", "ṛgvedasya", "maharṣiḥ")
+             "cittavṛttinirodhaḥ", "mahārathaḥ", "rājaputrāḥ", "ṛgvedasya", "maharṣiḥ",
+             "pratiprasavatvena", "yogataḥ")
 
     def test_recorded_parts_with_the_library_members_reproduce_lemma_mode(self):
         from process_sanskrit import process
@@ -33,7 +36,7 @@ class RecordedAnalysisTests(unittest.TestCase):
                 recorded = []
                 for part in analyses.parts(word):
                     shape = {"form": part.form, "lemmas": list(part.lemmas)}
-                    members = lexicon.members(part.member_lemma) if part.member_lemma else []
+                    members = lexicon.members(part.member_lemma) if part.member_lemma else list(part.fixed_members)
                     if members:
                         shape["members"] = members
                     recorded.append(shape)
@@ -52,10 +55,13 @@ class AnalysisStoreTests(unittest.TestCase):
 
     def test_a_store_is_reloaded(self):
         with tempfile.TemporaryDirectory() as directory:
-            path = self.store(directory, ["rāma", [["rāma", ["rāma"], None]], None])
+            path = self.store(directory, ["rāma", [["rāma", ["rāma"], None, []]], None],
+                              ["yogataḥ", [["yogataḥ", ["yogatas"], None, ["yoga", "tas"]]], None])
             analyses = LibraryAnalyses(path)
             self.assertEqual(analyses.parts("rāma"), (AnalysedPart("rāma", ("rāma",), None),))
-            self.assertEqual(analyses.analyse(["rāma"]), 0)
+            self.assertEqual(analyses.parts("yogataḥ"),
+                             (AnalysedPart("yogataḥ", ("yogatas",), None, ("yoga", "tas")),))
+            self.assertEqual(analyses.analyse(["rāma", "yogataḥ"]), 0)
 
     def test_a_store_with_another_signature_is_discarded(self):
         with tempfile.TemporaryDirectory() as directory:

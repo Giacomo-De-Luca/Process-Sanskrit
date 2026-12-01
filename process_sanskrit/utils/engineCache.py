@@ -2,8 +2,10 @@
 
 Lemma mode keeps four things that depend only on the database:
 `CompoundVerbIndex` and `CompoundForms` read one table each, and `PieceLemmas`
-and `LemmaLexicon` (its members) fill a dict word by word.  Each holds one
-`EngineCache` as a class attribute.
+and `LemmaLexicon` (its members) fill a dict word by word.  `HeritageLookup`
+keeps a fifth, for every mode: whether the database has current Heritage
+tables, the participle links and the hit forms.  Each holds one `EngineCache`
+as a class attribute.
 
 The key is the engine itself, held weakly: every in-memory database has the URL
 `sqlite://`, so a URL key would let two test databases share one table, and a

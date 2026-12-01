@@ -32,7 +32,7 @@ Direct statistical results use the `statistical-splitter-v2` algorithm
 signature. Version 2 prevents an old `attempts=1` unsplit fallback—created by a
 wrapper return-shape bug—from masking the corrected ranked split. Rows stored
 under superseded signatures are evicted when the cache next opens. Hybrid
-morphology keeps an independent `hybrid-morphology-v13` signature because its
+morphology keeps an independent `hybrid-morphology-v16` signature because its
 compound-ranking behavior evolves separately from the statistical splitter.
 Version 5 invalidates fallback results that skipped inflection of compound
 pieces; see
@@ -49,6 +49,23 @@ Lemma mode reads every root of a verb form the verb table files under several,
 and the other modes the first only, so their cached morphology did not change
 and kept v12; see [lemma-mode.md](lemma-mode.md#verb-forms-of-several-roots).
 v13 reads a split token's final `-āv` as `-au` ([final-av.md](final-av.md)).
+v15 reads Huet's morphology where the current forms tables miss a word
+([heritage-morphology.md](heritage-morphology.md)); v14 was taken by the
+split-ranker trial merge. v16 is the second Huet handoff
+([lemma-repairs-handoff.md](lemma-repairs-handoff.md)): the retry guard reads
+Huet for a split token, the augment after a preverb in `-ā`, a final `-ḥ` read
+as the `-s`/`-r` of an indeclinable, and the masculine strong forms of `-an`
+stems. The lemma-mode repairs of the same handoff (fused particles, hyphen
+segments, derived members, verb forms behind a headword) change nothing that
+is cached. A database with the tables also has another lexicon
+fingerprint, but the rule above holds whatever the fingerprint: the change alters
+what the split path computes. The fix round of 2026-12-01 (the augment narrowed
+to Huet's participle and verb readings, the hit classes kept out of
+`heritage=False`) changed results under the same v16, since nothing had been
+released under it: a development cache filled before that day under v16 must
+be deleted by hand. The root renames of the same round are in the tables, so
+the rebuilt database's new fingerprint already separates them, as does the
+`RELEASE_TAG` (`v1.0.3`) the fingerprint includes.
 The `jj` decision ([double-j.md](double-j.md)) needed no bump: it runs before
 the cache key is taken.
 Dictionary selection and output formatting still run after cache retrieval,

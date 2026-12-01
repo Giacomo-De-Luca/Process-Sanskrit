@@ -19,7 +19,8 @@ is only valid on the bare-word path.
 import unittest
 
 from process_sanskrit import process
-from process_sanskrit.functions.cleanResults import REJOINABLE_PREFIXES, clean_results
+from process_sanskrit.functions.cleanResults import clean_results
+from process_sanskrit.utils.lexicalResources import REJOINABLE_PREFIXES
 from process_sanskrit.functions.dictionaryLookup import dict_search
 from process_sanskrit.functions.rootAnyWord import root_any_word
 from process_sanskrit.utils.databaseSetup import get_database_path, session_scope

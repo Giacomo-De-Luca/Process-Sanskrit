@@ -1,20 +1,31 @@
 """Lemma-mode analyses with the members left open.
 
-Members are attached in exactly one place, `LemmaBuilder._part`, from
-`LemmaLexicon.members(lemma)` for a part with one lemma, and nothing in the
-analysis reads them back.  So the analysis is run once, with a lexicon that
-answers `members` with a mark naming the lemma (`RecordingLexicon`), and each
-variant's members are put in afterwards.  `AnalysedPart.member_lemma` is the
-lemma whose members lemma mode would attach to the part, or None.
+Lemma mode attaches members to a part in three ways, and nothing in the
+analysis reads them back:
+
+* `LemmaBuilder._part`, for a part with one lemma, from
+  `LemmaLexicon.members(lemma)`: the compound reading every variant here
+  replaces;
+* `LemmaBuilder._part`, before that, from `LemmaLexicon.suffix_members`: the
+  base and `tas` of an adverb in `-tas` Huet derives (`yogatas`);
+* `LemmaBuilder.from_resolution`, from `DerivedForm.members`: the base and
+  suffix of a `-tā`/`-tva` derivative no dictionary lists (`pratiprasavatva`).
+
+So the analysis is run once, with a lexicon that answers `members` with a
+mark naming the lemma (`RecordingLexicon`), and each variant's members are put
+in afterwards.  `AnalysedPart.member_lemma` is the lemma whose members lemma
+mode would attach to the part, or None.  The other two kinds do not depend on
+the variant: they are recorded as they come (`AnalysedPart.fixed_members`),
+and every variant reads them as lemma mode ships them.
 
 `LibraryAnalyses` keeps the analyses in a JSON-lines store, so a word is
-analysed once across runs.  The store's first line is a signature (library
-version, analysis algorithm, database file); a store with another signature
-is discarded.  A lemma-mode change that alters the analyses bumps neither
+analysed once across runs.  The store's first line is a signature (store
+format, library version, analysis algorithm, database file); a store with
+another signature is discarded.  A lemma-mode change that alters the analyses bumps neither
 `ANALYSIS_ALGORITHM_VERSION` nor anything else here, so it must bump the
 library version, or old analyses hide it; while editing under one version,
 delete the store.  Members are not stored, so a change to members alone
-needs neither.  Words whose
+needs neither; the fixed members are stored with the analysis.  Words whose
 analysis failed are analysed again on the next run.  The library runs in
 worker processes with its persistent analysis cache switched off: the
 evaluation writes nothing outside its own store.
@@ -34,13 +45,27 @@ MARK = "\u0000"
 
 @dataclass(frozen=True)
 class AnalysedPart:
+    """One part of a recorded analysis.
+
+    `member_lemma` is the lemma whose compound members (`LemmaLexicon.members`)
+    lemma mode attaches, read per variant; `fixed_members` are the members it
+    attaches some other way (an adverb in `-tas`, a rebuilt derivative), the
+    same in every variant.  A part has at most one of the two.
+    """
+
     form: str
     lemmas: Tuple[str, ...]
     member_lemma: Optional[str]
+    fixed_members: Tuple[str, ...] = ()
 
 
 class RecordingLexicon(LemmaLexicon):
-    """A lemma-mode lexicon that records where members go instead of filling them in."""
+    """A lemma-mode lexicon that records where members go instead of filling them in.
+
+    Only `members` is replaced: `suffix_members` is the library's, so an
+    adverb in `-tas` comes back with its members, as do the derivatives
+    `from_resolution` gives theirs; both are recorded as fixed members.
+    """
 
     def members(self, lemma: str) -> List[str]:
         return [MARK + lemma]
@@ -87,8 +112,10 @@ class _Worker:
             parts = []
             for item in items:
                 for part in item["parts"]:
-                    marks = [member[len(MARK):] for member in part.get("members", ()) if member.startswith(MARK)]
-                    parts.append([part["form"], list(part["lemmas"]), marks[0] if marks else None])
+                    members = part.get("members", ())
+                    marks = [member[len(MARK):] for member in members if member.startswith(MARK)]
+                    fixed = [member for member in members if not member.startswith(MARK)]
+                    parts.append([part["form"], list(part["lemmas"]), marks[0] if marks else None, fixed])
             results.append((word, parts, None))
         return results
 
@@ -101,7 +128,8 @@ class LibraryAnalyses:
     """Lemma-mode analyses of single words, stored as JSON lines."""
 
     CHUNK = 200
-    FORMAT = 1
+    ## 2: each part also stores its fixed members (2026-12-01)
+    FORMAT = 2
 
     def __init__(self, store: Path, workers: int = 0):
         self.store = Path(store)
@@ -156,7 +184,9 @@ class LibraryAnalyses:
             parts = []
         else:
             self.errors.pop(word, None)
-        self._parts[word] = tuple(AnalysedPart(form, tuple(lemmas), member) for form, lemmas, member in parts)
+        self._parts[word] = tuple(
+            AnalysedPart(part[0], tuple(part[1]), part[2], tuple(part[3]) if len(part) > 3 else ()) for part in parts
+        )
 
     def analyse(self, words: Iterable[str]) -> int:
         """Analyse the words not yet in the store; returns how many were analysed."""

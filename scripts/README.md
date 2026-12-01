@@ -13,6 +13,14 @@
   `build/huet-merge-assessment.json`. Run it with
   `uv run --no-sync python scripts/assess_huet_merge.py`; interpretation is in
   [`documentation/huet-merge-assessment.md`](../documentation/huet-merge-assessment.md).
+- `analysis_snapshot.py` takes `process()` in all four modes over a fixed input
+  list (`benchmarks/analysis-snapshot.json`) and diffs two snapshots: changes
+  Huet answered and changes it did not (which must be none), held-out
+  segmentation against gold, lost verb roots, the lemma-search case file.
+  `SnapshotConfiguration`, `SnapshotInputs`, `CaseFile`, `SegmentationScore`,
+  `ModeProjection`, `AnalysisSnapshot` and `SnapshotDiff` are its classes; run
+  `uv run python scripts/analysis_snapshot.py <run or diff>`. See
+  [`documentation/heritage-morphology.md`](../documentation/heritage-morphology.md).
 - `evaluate_compound_members.py` compares ways of reading compound `members`
   for lemma search against the Digital Corpus of Sanskrit. It reads
   `benchmarks/compound-members.json`; its classes live in

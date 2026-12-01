@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 
 
 class Parser:
+    NO_SPLIT_WARNING = (
+        "No splits found. Please check the input to ensure there are no typos."
+    )
+
     def __init__(self, strict_io: bool = False, input_encoding: str = None,
                  output_encoding: str = sanscript.SLP1,
                  score: bool = True,
@@ -74,6 +78,19 @@ class Parser:
         return s
 
     def split(self, input_string: str, limit: int = 10, pre_segmented: bool = False):
+        splits = self._split_or_none(input_string, limit, pre_segmented)
+        if splits is None:
+            warnings.warn(self.NO_SPLIT_WARNING)
+        return splits
+
+    def _split_or_none(self, input_string: str, limit: int = 10,
+                       pre_segmented: bool = False):
+        """`split()` without its no-split warning.
+
+        For the library's own pipeline, which handles `None` itself, so that a
+        `process()` caller never sees a warning addressed to a facade user.
+        See documentation/warnings.md.
+        """
         if limit < 0:
             raise ValueError(
                 "Stop argument for islice() must be None or an integer: "
@@ -103,9 +120,6 @@ class Parser:
                 else None
             )
         if paths is None:
-            warnings.warn(
-                "No splits found. Please check the input to ensure there are no typos."
-            )
             return None
         splits = [
             [SanskritObject(token, encoding=sanscript.SLP1) for token in path]

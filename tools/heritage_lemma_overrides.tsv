@@ -1,0 +1,28 @@
+huet_stem	homonym	kind	lemma	note
+# ṛc -> arc is not applied: the verb table files arcati under the stem arc but reports the root ṛc (refs 38696,ṛc), so renaming Huet ṛc to arc would split the forms of one root between two names. See documentation/heritage-morphology.md.
+pratyac	*	nominal	pratyañc	Monier-Williams writes the nasal; the forms table has neither
+anaḍvah	*	nominal	anaḍuh	Monier-Williams files the ox under anaḍuh; the forms table has neither
+dhyā	0	root	dhyai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+śyā	0	root	śyai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+trā	0	root	trai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+mlā	0	root	mlai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+styā	0	root	styai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+pyā	0	root	pyai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+glā	0	root	glai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+kṣā	0	root	kṣai	same root as the current tables' name; one name for search (owner, 2026-12-01)
+hū	0	root	hve	same root as the current tables' name; one name for search (owner, 2026-12-01)
+vyā	0	root	vye	same root as the current tables' name; one name for search (owner, 2026-12-01)
+praś	0	root	prach	same root as the current tables' name; one name for search (owner, 2026-12-01)
+bhṛjj	0	root	bhrajj	same root as the current tables' name; one name for search (owner, 2026-12-01)
+mlecch	0	root	mlech	same root as the current tables' name; one name for search (owner, 2026-12-01)
+mūrch	0	root	murch	same root as the current tables' name; one name for search (owner, 2026-12-01)
+dṛh	0	root	dṛṃh	same root as the current tables' name; one name for search (owner, 2026-12-01)
+sphā	0	root	sphāy	same root as the current tables' name; one name for search (owner, 2026-12-01)
+umbh	0	root	ubh	same root as the current tables' name; one name for search (owner, 2026-12-01)
+śū	0	root	śvi	same root as the current tables' name; one name for search (owner, 2026-12-01)
+sā	1	root	so	same root as the current tables' name; one name for search (owner, 2026-12-01)
+śā	0	root	śi	same root as the current tables' name; one name for search (owner, 2026-12-01)
+sīv	0	root	siv	same root as the current tables' name; one name for search (owner, 2026-12-01)
+und	0	root	ud	same root as the current tables' name; one name for search (owner, 2026-12-01)
+dīv	1	root	div	same root as the current tables' name; one name for search (owner, 2026-12-01)
+in	0	root	inv	same root as the current tables' name; one name for search (owner, 2026-12-01)
